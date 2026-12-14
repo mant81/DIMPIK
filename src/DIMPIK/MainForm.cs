@@ -60,6 +60,9 @@ public sealed class MainForm : Form
     private EditorCanvas? Editor => tabs.SelectedTab?.Controls.OfType<Panel>().FirstOrDefault()?.Controls.OfType<EditorCanvas>().FirstOrDefault();
     private int ScaleUi(int logical) => Math.Max(1, (int)Math.Round(logical * DeviceDpi / 96f));
     [DllImport("user32.dll")]
+    private static extern bool SetWindowPos(IntPtr hwnd, IntPtr after, int x, int y, int width, int height, uint flags);
+
+    [DllImport("user32.dll")]
     private static extern uint GetClipboardSequenceNumber();
 
     public MainForm(bool managedTray = false, string? startupAction = null)
@@ -639,24 +642,6 @@ public sealed class MainForm : Form
             menuBar.Padding = new Padding(ScaleUi(24), ScaleUi(2), 0, ScaleUi(2));
             bar.ImageScalingSize = new Size(ScaleUi(20), ScaleUi(20));
             bar.Padding = new Padding(ScaleUi(12), ScaleUi(2), ScaleUi(12), ScaleUi(2));
-            if (IsHandleCreated) BeginInvoke(new Action(() =>
-            {
-                if (IsDisposed) return;
-                relayout?.Invoke();
-                titleBar.RefreshLayout();
-                titleBar.BringToFront();
-                foreach (TabPage page in tabs.TabPages)
-                {
-                    if (page.Controls.OfType<CanvasViewport>().FirstOrDefault() is not { } viewport ||
-                        viewport.Controls.OfType<EditorCanvas>().FirstOrDefault() is not { } canvas) continue;
-                    viewport.PerformLayout();
-                    canvas.UpdateSize();
-                    if (canvas.Width <= viewport.ClientSize.Width && canvas.Height <= viewport.ClientSize.Height)
-                        viewport.AutoScrollPosition = Point.Empty;
-                    CenterCanvas(viewport, canvas);
-                }
-                bar.PerformLayout();
-            }));
         };
         var imageInfo = imageInfoStatus = new ToolStripStatusLabel { Image = infoIcon, DisplayStyle = ToolStripItemDisplayStyle.Image, AccessibleName = "이미지 정보" };
         var dimensionsInfo = dimensionsStatus = new ToolStripStatusLabel { TextAlign = ContentAlignment.MiddleLeft, AccessibleName = "이미지 픽셀 크기" };
@@ -876,9 +861,41 @@ public sealed class MainForm : Form
         relayout = LayoutWindow;
         Layout += (_, _) => LayoutWindow();
         ClientSizeChanged += (_, _) => LayoutWindow();
+        bool fittingMaximized = false;
+        void FitMaximizedWindow()
+        {
+            if (fittingMaximized || fullScreen || !IsHandleCreated || WindowState != FormWindowState.Maximized) return;
+            var area = Screen.FromHandle(Handle).WorkingArea;
+            if (Bounds == area) return;
+
+            // Correct the live window after Windows applies its frame offsets, preserving RestoreBounds.
+            const uint noZOrderOrActivation = 0x0004 | 0x0010;
+            fittingMaximized = true;
+            try
+            {
+                SetWindowPos(Handle, IntPtr.Zero, area.X, area.Y, area.Width, area.Height, noZOrderOrActivation);
+            }
+            finally { fittingMaximized = false; }
+        }
+        bool layoutPending = false, dpiPending = false;
+        string? dragMonitor = null;
+        void QueueWindowLayout()
+        {
+            if (layoutPending || fittingMaximized || !IsHandleCreated || IsDisposed) return;
+            layoutPending = true;
+            BeginInvoke(new Action(() =>
+            {
+                layoutPending = false;
+                if (!IsDisposed && IsHandleCreated) ConstrainWindow();
+            }));
+        }
         void ConstrainWindow()
         {
-            if (WindowState == FormWindowState.Normal)
+            if (WindowState == FormWindowState.Minimized) return;
+            bool updatePixels = dpiPending;
+            dpiPending = false;
+            FitMaximizedWindow();
+            if (!fullScreen && dragMonitor == null && WindowState == FormWindowState.Normal)
             {
                 var area = Screen.FromControl(this).WorkingArea;
                 MinimumSize = new Size(Math.Min(ScaleUi(900), area.Width), Math.Min(ScaleUi(500), area.Height));
@@ -886,12 +903,41 @@ public sealed class MainForm : Form
                 Bounds = new Rectangle(Math.Clamp(Left, area.Left, area.Right - width),
                     Math.Clamp(Top, area.Top, area.Bottom - height), width, height);
             }
+            // Finish docking at the destination DPI before centering in the visible viewport.
             LayoutWindow();
+            centerHost.PerformLayout();
+            tabs.PerformLayout();
+            foreach (TabPage page in tabs.TabPages)
+            {
+                if (!updatePixels && page != tabs.SelectedTab) continue;
+                if (page.Controls.OfType<CanvasViewport>().FirstOrDefault() is not { } viewport ||
+                    viewport.Controls.OfType<EditorCanvas>().FirstOrDefault() is not { } canvas) continue;
+                page.PerformLayout();
+                if (updatePixels) canvas.UpdateSize();
+                viewport.PerformLayout();
+                if (canvas.Width <= viewport.ClientSize.Width && canvas.Height <= viewport.ClientSize.Height)
+                    viewport.AutoScrollPosition = Point.Empty;
+                CenterCanvas(viewport, canvas);
+            }
+            bar.PerformLayout();
         }
-        Shown += (_, _) => BeginInvoke(new Action(ConstrainWindow));
-        ResizeEnd += (_, _) => ConstrainWindow();
-        // WinForms scales child bounds after DpiChanged; apply final geometry after that pass.
-        DpiChanged += (_, _) => { if (IsHandleCreated) BeginInvoke(new Action(ConstrainWindow)); };
+        Shown += (_, _) => QueueWindowLayout();
+        ResizeBegin += (_, _) => dragMonitor = Screen.FromHandle(Handle).DeviceName;
+        ResizeEnd += (_, _) =>
+        {
+            bool crossed = dragMonitor != null && dragMonitor != Screen.FromHandle(Handle).DeviceName;
+            dragMonitor = null;
+            if (crossed && !fullScreen && WindowState == FormWindowState.Normal)
+                WindowState = FormWindowState.Maximized;
+            QueueWindowLayout();
+        };
+        void OnWindowMovedOrResized(object? sender, EventArgs e)
+        {
+            if (WindowState == FormWindowState.Maximized) QueueWindowLayout();
+        }
+        LocationChanged += OnWindowMovedOrResized;
+        Resize += OnWindowMovedOrResized;
+        DpiChanged += (_, _) => { dpiPending = true; QueueWindowLayout(); };
         LayoutWindow();
         tabs.SelectedIndexChanged += (_, _) => { RefreshStatus(); relayout?.Invoke(); };
         var menu = new ContextMenuStrip();
@@ -1287,14 +1333,15 @@ public sealed class MainForm : Form
             windowedBorder = FormBorderStyle; windowedState = WindowState;
             windowedBounds = WindowState == FormWindowState.Normal ? Bounds : RestoreBounds;
             WindowState = FormWindowState.Normal; FormBorderStyle = FormBorderStyle.None;
-        MaximizedBounds = Screen.FromControl(this).WorkingArea;
-        LocationChanged += (_, _) => { if (WindowState == FormWindowState.Normal) MaximizedBounds = Screen.FromControl(this).WorkingArea; }; Bounds = screen.Bounds; fullScreen = true;
+            fullScreen = true;
+            Bounds = screen.Bounds;
         }
         else
         {
+            fullScreen = false;
             FormBorderStyle = windowedBorder;
             if (windowedBounds.Width > 0 && windowedBounds.Height > 0) Bounds = windowedBounds;
-            WindowState = windowedState; fullScreen = false;
+            WindowState = windowedState;
         }
         relayout?.Invoke();
     }

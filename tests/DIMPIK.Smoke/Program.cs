@@ -62,8 +62,49 @@ internal static class Program
                 Check(form.ClientSize == form.Size, "Restored window has no native frame");
             }
             var maximize = controls.OfType<Button>().Single(x => x.AccessibleName == "최대화 / 복원");
+            void CheckMaximizedLayout(Rectangle area)
+            {
+                Check(form.WindowState == FormWindowState.Maximized && form.Bounds == area,
+                    $"Maximized bounds {form.Bounds} match {area} at {form.DeviceDpi} DPI");
+                foreach (string name in new[] { "최소화", "최대화 / 복원", "닫기" })
+                {
+                    var button = maximize.Parent!.Controls.OfType<Button>().Single(x => x.AccessibleName == name);
+                    Check(button.Visible && area.Contains(button.RectangleToScreen(button.ClientRectangle)), $"{name} fits on screen");
+                }
+                var viewport = tabs.SelectedTab!.Controls.OfType<Panel>().Single();
+                var canvas = viewport.Controls.OfType<EditorCanvas>().Single();
+                var visible = viewport.RectangleToScreen(viewport.ClientRectangle);
+                Check(area.Contains(visible), "Viewport fits on the destination monitor");
+                if (canvas.Width + viewport.Padding.Horizontal <= viewport.ClientSize.Width)
+                    Check(Math.Abs(canvas.Left * 2 + canvas.Width - viewport.ClientSize.Width) <= 1, "Canvas centered horizontally");
+                if (canvas.Height + viewport.Padding.Vertical <= viewport.ClientSize.Height)
+                    Check(Math.Abs(canvas.Top * 2 + canvas.Height - viewport.ClientSize.Height) <= 1, "Canvas centered vertically");
+            }
+            var originalScreen = Screen.FromControl(form);
+            var workArea = originalScreen.WorkingArea;
             maximize.PerformClick(); Application.DoEvents(); Check(form.WindowState == FormWindowState.Maximized, "Maximize button maximizes");
+            CheckMaximizedLayout(workArea);
+            var toggleFullScreen = typeof(MainForm).GetMethod("ToggleFullScreen", Private)!;
+            toggleFullScreen.Invoke(form, null); Application.DoEvents();
+            Check(form.Bounds == Screen.FromControl(form).Bounds, "F11 fills the monitor");
+            toggleFullScreen.Invoke(form, null); Application.DoEvents();
+            Check(form.WindowState == FormWindowState.Maximized && form.Bounds == workArea, "Leaving F11 restores the maximized work area");
             maximize.PerformClick(); Application.DoEvents(); Check(form.WindowState == FormWindowState.Normal && form.ClientSize == form.Size, "Maximize button restores frameless window");
+            var otherScreen = Screen.AllScreens.FirstOrDefault(x => x.DeviceName != originalScreen.DeviceName);
+            if (otherScreen != null)
+            {
+                add.Invoke(form, [Sample(814, 252)]); Application.DoEvents();
+                foreach (var target in new[] { otherScreen, originalScreen })
+                {
+                    typeof(Form).GetMethod("OnResizeBegin", Private)!.Invoke(form, [EventArgs.Empty]);
+                    form.Location = target.WorkingArea.Location;
+                    Application.DoEvents();
+                    typeof(Form).GetMethod("OnResizeEnd", Private)!.Invoke(form, [EventArgs.Empty]);
+                    Application.DoEvents();
+                    CheckMaximizedLayout(target.WorkingArea);
+                    maximize.PerformClick(); Application.DoEvents();
+                }
+            }
             form.Size = new Size(1397, 835); Application.DoEvents();
             Directory.CreateDirectory(Path.Combine(Environment.CurrentDirectory, "docs", "screenshots"));
             Save(form, Path.Combine(Environment.CurrentDirectory, "docs", "screenshots", "dimpik-release-ui.png"));
