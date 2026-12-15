@@ -29,6 +29,16 @@ static WCHAR basePath[1024], editorPath[1024], command[2200], settingsPath[1024]
 static NOTIFYICONDATAW tray;
 static UINT taskbarCreated;
 static BOOL quitting;
+static UINT trayRetryTicks;
+
+static void EnsureTrayIcon(void) {
+    // Explorer may still be starting, or a timed-out add may already have succeeded.
+    trayRetryTicks = 0;
+    if (!Shell_NotifyIconW(NIM_ADD, &tray) && !Shell_NotifyIconW(NIM_MODIFY, &tray)) {
+        OutputDebugStringW(L"DIMPIK: tray unavailable, retrying in 2 seconds.");
+        trayRetryTicks = 4;
+    }
+}
 static BOOL regionRegistered, fullRegistered;
 static HWND editorWindow;
 static BOOL FileExists(const WCHAR* path) {
@@ -118,12 +128,13 @@ static void Quit(void) {
     } else { DeleteFileW(sessionPath); DestroyWindow(window); }
 }
 static LRESULT CALLBACK WindowProc(HWND hwnd, UINT message, WPARAM w, LPARAM l) {
-    if (message == taskbarCreated) { Shell_NotifyIconW(NIM_ADD, &tray); return 0; }
+    if (taskbarCreated && message == taskbarCreated) { EnsureTrayIcon(); return 0; }
     switch (message) {
     case WM_APP + 1: if (!quitting) Launch((int)w); return 0;
     case WM_APP + 2: Quit(); return 0;
     case WM_HOTKEY: if (!quitting) Launch((int)w); return 0;
     case WM_TIMER:
+        if (w == 1 && !quitting && trayRetryTicks && --trayRetryTicks == 0) EnsureTrayIcon();
         if (quitting && editorProcess && WaitForSingleObject(editorProcess, 0) == WAIT_TIMEOUT) {
             editorWindow = NULL; EnumWindows(FindEditor, 0);
             if (editorWindow) PostMessageW(editorWindow, WM_APP + 42, 0, 0);
@@ -171,11 +182,30 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE previous, PWSTR arguments, int
         pathLength = GetModuleFileNameW(NULL, editorPath, TEXT_CAPACITY(editorPath));
         if (!pathLength || pathLength >= TEXT_CAPACITY(editorPath)) ExitProcess(ERROR_BUFFER_OVERFLOW);
         CopyText(command, L"\""); AppendText(command, editorPath); AppendText(command, L"\" --background");
-        result = RegCreateKeyExW(HKEY_CURRENT_USER, L"Software\\Microsoft\\Windows\\CurrentVersion\\Run", 0, NULL, 0, KEY_SET_VALUE, NULL, &key, NULL);
-        if (result == ERROR_SUCCESS) {
-            result = RegSetValueExW(key, testStartup ? L"DIMPIK-InstallSmoke" : L"DIMPIK", 0, REG_SZ, (BYTE*)command, (lstrlenW(command) + 1) * sizeof(WCHAR)); RegCloseKey(key);
-        }
-        ExitProcess(result == ERROR_SUCCESS ? 0 : 1);
+        const WCHAR* name = testStartup ? L"DIMPIK-InstallSmoke" : L"DIMPIK";
+        if (lstrlenW(command) > 260) ExitProcess(ERROR_FILENAME_EXCED_RANGE);
+        result = RegCreateKeyExW(HKEY_CURRENT_USER, L"Software\\Microsoft\\Windows\\CurrentVersion\\Run", 0, NULL, 0, KEY_SET_VALUE | KEY_QUERY_VALUE, NULL, &key, NULL);
+        if (result != ERROR_SUCCESS) ExitProcess(result);
+        DWORD size = (lstrlenW(command) + 1) * sizeof(WCHAR);
+        result = RegSetValueExW(key, name, 0, REG_SZ, (BYTE*)command, size);
+        DWORD actual = sizeof(basePath);
+        if (result == ERROR_SUCCESS)
+            result = RegGetValueW(key, NULL, name, RRF_RT_REG_SZ, NULL, basePath, &actual);
+        if (result == ERROR_SUCCESS && (actual != size || lstrcmpW(basePath, command)))
+            result = ERROR_INVALID_DATA;
+        if (result == ERROR_SUCCESS && !testStartup) RegDeleteValueW(key, L"ASnapdo");
+        RegCloseKey(key);
+        if (result != ERROR_SUCCESS) ExitProcess(result);
+
+        // Read only. Never override the user's Windows startup preference.
+        BYTE approval[64];
+        actual = sizeof(approval);
+        result = RegGetValueW(HKEY_CURRENT_USER,
+            L"Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\StartupApproved\\Run",
+            name, RRF_RT_REG_BINARY, NULL, approval, &actual);
+        if (result == ERROR_SUCCESS && actual >= 4 && (approval[0] == 3 || approval[0] == 7))
+            ExitProcess(10001); // Installer: registered but disabled in Windows.
+        ExitProcess(0);
     }
     mutex = CreateMutexW(NULL, TRUE, L"Local\\DIMPIK.NativeTray"); mutexStatus = GetLastError();
     legacyMutex = CreateMutexW(NULL, TRUE, L"Local\\ASnapdo.NativeTray"); legacyMutexStatus = GetLastError();
@@ -209,7 +239,7 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE previous, PWSTR arguments, int
     tray.uCallbackMessage = WM_APP + 10;
     tray.hIcon = (HICON)LoadImageW(wc.hInstance, MAKEINTRESOURCEW(1), IMAGE_ICON, GetSystemMetrics(SM_CXSMICON), GetSystemMetrics(SM_CYSMICON), LR_SHARED);
     if (!tray.hIcon) tray.hIcon = wc.hIcon;
-    CopyText(tray.szTip, L"딤픽"); Shell_NotifyIconW(NIM_ADD, &tray);
+    CopyText(tray.szTip, L"딤픽"); EnsureTrayIcon();
     RegisterKeys(); SetTimer(window, 1, 500, NULL);
     if (!background) Launch(0);
     while (GetMessageW(&message, NULL, 0, 0) > 0) { TranslateMessage(&message); DispatchMessageW(&message); }

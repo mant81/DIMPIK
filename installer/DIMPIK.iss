@@ -64,18 +64,33 @@ Name: "{group}\딤픽"; Filename: "{app}\DIMPIK.exe"
 Name: "{autodesktop}\딤픽"; Filename: "{app}\DIMPIK.exe"; Tasks: desktopicon
 
 [Run]
-#ifdef InstallSmoke
-Filename: "{app}\DIMPIK.exe"; Parameters: "--enable-startup-test"; Tasks: startup; Flags: runasoriginaluser runhidden waituntilterminated
-#else
-Filename: "{app}\DIMPIK.exe"; Parameters: "--enable-startup"; Tasks: startup; Flags: runasoriginaluser runhidden waituntilterminated
-#endif
 Filename: "{app}\DIMPIK.exe"; Parameters: "--background"; Flags: nowait runasoriginaluser skipifsilent
 
 [Code]
 procedure CurStepChanged(CurStep: TSetupStep);
+var
+  ResultCode: Integer;
+  Warning: String;
 begin
-  if CurStep = ssPostInstall then
-    RegDeleteValue(HKCU, 'Software\Microsoft\Windows\CurrentVersion\Run', 'ASnapdo');
+  if (CurStep <> ssPostInstall) or not WizardIsTaskSelected('startup') then Exit;
+  if not ExecAsOriginalUser(ExpandConstant('{app}\DIMPIK.exe'),
+#ifdef InstallSmoke
+    '--enable-startup-test',
+#else
+    '--enable-startup',
+#endif
+    ExpandConstant('{app}'), SW_HIDE, ewWaitUntilTerminated, ResultCode) then
+    Warning := '자동 실행 등록 프로그램을 시작하지 못했습니다.'
+  else if ResultCode = 10001 then
+    Warning := 'Windows 설정 → 앱 → 시작 프로그램에서 DIMPIK를 켜 주세요.'
+  else if ResultCode <> 0 then
+    Warning := '로그인 자동 실행 등록에 실패했습니다. 딤픽 설정 → 일반에서 다시 시도하세요.'
+  else begin
+    Log('DIMPIK startup registration verified');
+    Exit;
+  end;
+  Log(Format('DIMPIK startup: %s (%d)', [Warning, ResultCode]));
+  SuppressibleMsgBox(Warning + ' (' + IntToStr(ResultCode) + ')', mbInformation, MB_OK, IDOK);
 end;
 
 procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);
