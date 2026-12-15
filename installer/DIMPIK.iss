@@ -1,4 +1,4 @@
-#define AppVersion "1.0.11"
+#define AppVersion "1.0.12"
 #ifdef InstallSmoke
   #define InstallId "{{DC29BD00-83DA-43E5-9AEC-C7C51837AB16}"
   #define RunValueName "DIMPIK-InstallSmoke"

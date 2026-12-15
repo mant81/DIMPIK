@@ -38,7 +38,9 @@ internal static class Program
             var menus = menu.Items.OfType<ToolStripMenuItem>().ToArray();
             Check(menus.Select(x => x.Text).SequenceEqual(new[] { "파일", "편집", "보기" }), "Top menus match specification");
             Check(!menu.Font.Bold, "Menu text is regular weight");
-            Check(menus[0].DropDownItems.OfType<ToolStripMenuItem>().Select(x => x.Text).SequenceEqual(new[] { "열기...", "저장", "인쇄", "이미지 속성", "도움말", "닫기" }), "File menu keeps close last");
+            Check(menus[0].DropDownItems.OfType<ToolStripMenuItem>().Select(x => x.Text).SequenceEqual(
+                new[] { "열기...", "저장", "인쇄", "이미지 속성", "도움말", "닫기", "캡처 전체 닫기", "끝내기" }),
+                "File menu ends with close, close all captures and exit");
             var controls = Descendants(form).ToArray();
             var settings = menu.Items.OfType<ToolStripButton>().Single(x => x.AccessibleName == "설정");
             Check(settings.Alignment == ToolStripItemAlignment.Right && menu.Width - settings.Bounds.Right <= 3, "Settings reaches the right edge");
