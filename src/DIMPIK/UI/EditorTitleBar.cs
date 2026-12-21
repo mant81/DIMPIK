@@ -6,19 +6,21 @@ internal sealed class EditorTitleBar : Panel
 {
     [DllImport("user32.dll")] private static extern bool ReleaseCapture();
     [DllImport("user32.dll")] private static extern IntPtr SendMessage(IntPtr window, int message, IntPtr wParam, IntPtr lParam);
-    private readonly Form owner;
-    private Action? refreshLayout;
+    // MainForm sets the title height in device pixels. Only docking owns the
+    // child bounds, including during the Framework's second DPI scaling pass.
+    protected override bool ScaleChildren => false;
+
     public EditorTitleBar(Form owner)
     {
-        this.owner = owner;
+        SuspendLayout();
         Dock = DockStyle.Top; BackColor = Color.FromArgb(218, 234, 254);
-        Height = PreferredHeight;
+        Height = 32;
         DoubleBuffered = true;
         SetStyle(ControlStyles.StandardClick | ControlStyles.StandardDoubleClick, true);
         var version = typeof(EditorTitleBar).Assembly.GetName().Version;
-        var brand = new Label { Text = version is null ? "딤픽" : $"딤픽 v{version.ToString(3)}", AutoSize = false, TextAlign = ContentAlignment.MiddleLeft,
+        var brand = new Label { Dock = DockStyle.Fill, AutoEllipsis = true, Text = version is null ? "딤픽" : $"딤픽 v{version.ToString(3)}", AutoSize = false, TextAlign = ContentAlignment.MiddleLeft,
             Font = new Font("맑은 고딕", 10.5f, FontStyle.Regular), ForeColor = Color.Black };
-        var mark = new PictureBox { SizeMode = PictureBoxSizeMode.Zoom, Image = owner.Icon?.ToBitmap() };
+        var mark = new PictureBox { Dock = DockStyle.Left, SizeMode = PictureBoxSizeMode.Zoom, Image = owner.Icon?.ToBitmap() };
         Disposed += (_, _) => { mark.Image?.Dispose(); brand.Font.Dispose(); };
         void Maximize() { owner.WindowState = owner.WindowState == FormWindowState.Maximized ? FormWindowState.Normal : FormWindowState.Maximized; }
         bool pendingDrag = false;
@@ -49,30 +51,25 @@ internal sealed class EditorTitleBar : Panel
         var minimize = Command("−", "최소화", () => owner.WindowState = FormWindowState.Minimized);
         var maximize = Command("□", "최대화 / 복원", Maximize);
         var close = Command("×", "닫기", owner.Close);
+        // WinForms docks in reverse collection order. Reserve the right edge
+        // for the three buttons before the label fills the remaining space.
         Controls.AddRange([brand, mark, minimize, maximize, close]);
-        close.BringToFront(); maximize.BringToFront(); minimize.BringToFront();
-        void LayoutTitle() {
-            // The form owns the bar height. During a DPI transition, fit its children to
-            // the actual height rather than changing the height again from Resize.
-            float scale = Math.Min(DeviceDpi / 96f, Math.Max(1, ClientSize.Height) / 32f);
-            int S(int value) => Math.Max(1, (int)Math.Round(value * scale));
-            int iconSize = S(22);
-            mark.SetBounds(S(20), (Height - iconSize) / 2, iconSize, iconSize); brand.SetBounds(S(52), 0, Math.Max(0, Width - S(190)), Height);
-            int buttonWidth = Math.Min(S(46), Math.Max(1, Width / 3));
-            close.SetBounds(Math.Max(0, Width - buttonWidth), 0, buttonWidth, Height);
-            maximize.SetBounds(Math.Max(0, Width - buttonWidth * 2), 0, buttonWidth, Height);
-            minimize.SetBounds(Math.Max(0, Width - buttonWidth * 3), 0, buttonWidth, Height);
-            close.BringToFront(); maximize.BringToFront(); minimize.BringToFront();
-        }
-        refreshLayout = LayoutTitle;
-        Resize += (_, _) => LayoutTitle(); DpiChangedAfterParent += (_, _) => LayoutTitle(); LayoutTitle();
+        Layout += (_, _) =>
+        {
+            var metrics = new TitleBarMetrics(ClientSize);
+            minimize.Width = maximize.Width = close.Width = metrics.ButtonWidth;
+            mark.Width = metrics.LogoWidth;
+            mark.Padding = new Padding(metrics.LogoLeft, metrics.LogoInset, metrics.LogoRight, metrics.LogoInset);
+        };
+        DpiChangedAfterParent += (_, _) => PerformLayout();
+        VisibleChanged += (_, _) => { if (Visible) PerformLayout(); };
+        ResumeLayout(true);
     }
-    internal void RefreshLayout() => refreshLayout?.Invoke();
-    internal int PreferredHeight => Math.Max(1, (int)Math.Round(32 * DeviceDpi / 96f));
+
     private Button Command(string text, string name, Action action)
     {
-        var button = new WindowControlButton(text) { AccessibleName = name, FlatStyle = FlatStyle.Flat,
-            BackColor = BackColor, ForeColor = Color.Black, TabStop = false };
+        var button = new WindowControlButton(text) { Dock = DockStyle.Right, AccessibleName = name, FlatStyle = FlatStyle.Flat,
+            BackColor = BackColor, ForeColor = Color.FromArgb(15, 23, 42), TabStop = false };
         button.FlatAppearance.BorderSize = 0; button.Click += (_, _) => action(); return button;
     }
 
@@ -88,14 +85,16 @@ internal sealed class EditorTitleBar : Panel
         protected override void OnPaint(PaintEventArgs e)
         {
             // The native flat-button painter adds a dark focus/default border.
-            e.Graphics.Clear(pressed ? Color.FromArgb(187, 213, 248)
-                : hovered || Focused && ShowFocusCues ? Color.FromArgb(205, 225, 252) : BackColor);
-            float scale = DeviceDpi / 96f;
-            float size = 10 * scale;
+            bool highlightClose = glyph == "×" && (hovered || pressed);
+            e.Graphics.Clear(highlightClose ? (pressed ? Color.FromArgb(180, 24, 36) : Color.FromArgb(196, 43, 28))
+                : pressed ? Color.FromArgb(170, 201, 240)
+                : hovered || Focused && ShowFocusCues ? Color.FromArgb(191, 216, 250) : BackColor);
+            float scale = ClientSize.Height / 32f;
+            float size = 11 * scale;
             float cx = (ClientSize.Width - 1) / 2f, cy = (ClientSize.Height - 1) / 2f;
             float half = size / 2;
             e.Graphics.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
-            using var pen = new Pen(ForeColor, Math.Max(1f, scale));
+            using var pen = new Pen(highlightClose ? Color.White : ForeColor, Math.Max(1.5f, 1.5f * scale));
             if (glyph == "−") e.Graphics.DrawLine(pen, cx - half, cy, cx + half, cy);
             else if (glyph == "□") e.Graphics.DrawRectangle(pen, cx - half, cy - half, size, size);
             else
@@ -104,5 +103,25 @@ internal sealed class EditorTitleBar : Panel
                 e.Graphics.DrawLine(pen, cx + half, cy - half, cx - half, cy + half);
             }
         }
+    }
+}
+
+internal readonly struct TitleBarMetrics
+{
+    public int ButtonWidth { get; }
+    public int LogoWidth { get; }
+    public int LogoLeft { get; }
+    public int LogoRight { get; }
+    public int LogoInset { get; }
+
+    public TitleBarMetrics(Size client)
+    {
+        // Height already includes the current monitor scale. Avoid applying DPI twice.
+        int Scale(int value) => (int)Math.Round(value * client.Height / 32d);
+        ButtonWidth = Math.Min(Scale(46), client.Width / 3);
+        LogoWidth = Math.Min(Scale(52), client.Width - 3 * ButtonWidth);
+        LogoLeft = Scale(20);
+        LogoRight = Scale(10);
+        LogoInset = Scale(5);
     }
 }

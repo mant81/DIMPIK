@@ -1,11 +1,17 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
     <OutputType>Exe</OutputType>
-    <TargetFramework>net10.0-windows</TargetFramework>
+    <TargetFramework>net481</TargetFramework>
+    <LangVersion>14.0</LangVersion>
+    <PlatformTarget>x64</PlatformTarget>
     <UseWindowsForms>true</UseWindowsForms>
-    <ApplicationHighDpiMode>PerMonitorV2</ApplicationHighDpiMode>
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
+    <AppConfig>../../src/DIMPIK/App.config</AppConfig>
+    <ApplicationManifest>../../src/DIMPIK/app.manifest</ApplicationManifest>
   </PropertyGroup>
-  <ItemGroup><ProjectReference Include="../../src/DIMPIK/DIMPIK.csproj" /></ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../src/DIMPIK/DIMPIK.csproj" />
+    <Reference Include="System.Security" />
+  </ItemGroup>
 </Project>

@@ -44,7 +44,7 @@ internal sealed class DocumentTabStrip : Control
 
     private void EnsureSelectedVisible()
     {
-        firstTab = Math.Clamp(firstTab, 0, Math.Max(0, tabs.TabCount - VisibleCount));
+        firstTab = Numeric.Clamp(firstTab, 0, Math.Max(0, tabs.TabCount - VisibleCount));
         if (tabs.SelectedIndex < firstTab) firstTab = Math.Max(0, tabs.SelectedIndex);
         else if (tabs.SelectedIndex >= firstTab + VisibleCount) firstTab = tabs.SelectedIndex - VisibleCount + 1;
     }
@@ -146,7 +146,7 @@ internal sealed class DocumentTabStrip : Control
     {
         base.OnMouseWheel(e);
         if (!Overflow) return;
-        firstTab = Math.Clamp(firstTab + (e.Delta < 0 ? 1 : -1), 0, Math.Max(0, tabs.TabCount - VisibleCount));
+        firstTab = Numeric.Clamp(firstTab + (e.Delta < 0 ? 1 : -1), 0, Math.Max(0, tabs.TabCount - VisibleCount));
         Invalidate();
     }
 }

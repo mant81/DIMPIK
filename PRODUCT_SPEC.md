@@ -6,7 +6,7 @@
 
 ## 0. 중요: 현재 상태와 개발 원칙
 
-- 이 저장소는 기존 Windows 캡처·편집기를 DIMPIK으로 전환 중인 **C# / .NET 10 / Windows Forms** 프로젝트다. 실제 프로젝트 타깃은 `net10.0-windows`다.
+- 이 저장소는 기존 Windows 캡처·편집기를 DIMPIK으로 전환 중인 **C# / .NET Framework 4.8.1 / Windows Forms** 프로젝트다. 편집기와 스모크 테스트는 `net481` x64로 빌드한다. Windows 11 22H2 이상을 기준으로 하며, 설치 시 .NET Framework 4.8.1 이상을 확인한다.
 - 2026-11-08 Windows에서 Release 빌드와 전체 smoke suite, DPAPI/파일 보안 검사, 도구 flyout·상단/좌측 레이아웃 검사를 수행했다. 현재 확인된 결과는 README에 기록한다. 네이티브 트레이 재빌드, 설치 패키지, 실제 다중 DPI/다중 모니터 환경은 아직 별도 검증이 필요하다.
 - 시안 이미지 `docs/02_screen/mockups/DIMPIK_최종_UI_기준_목업.png`는 **디자인 방향**이지 실제 구현 화면이나 픽셀 단위 복제 지시가 아니다.
 - **DIMPIK만의 화면 배치, 그래픽, 아이콘, UI를 설계한다.** 독립된 디자인과 자체 제작 에셋을 사용한다.
@@ -26,7 +26,7 @@ Windows에서 빠르게 영역/전체 화면을 캡처하고, 여러 장을 **�
 | 제작사 | AAStudio.kr |
 | 홈페이지 | http://www.aastudio.kr |
 | 문의 이메일 | mant@nate.com |
-| 현재 릴리즈 버전 | 1.0.13 |
+| 개발 버전 | 1.0.14 |
 
 | 메인 색상 | `#2563EB` |
 | 기본 배경 | `#F8FAFC` / `#FFFFFF` |
@@ -34,10 +34,10 @@ Windows에서 빠르게 영역/전체 화면을 캡처하고, 여러 장을 **�
 | 보조 텍스트 | `#64748B` |
 | 웹 경로 | /dimpik/ (설명), /dimpik/changelog/ (변경이력) |
 | 실행 파일 | `DIMPIK.exe` |
-| 설치 파일 | `dimpik_inst_x64_1.0.13.exe` |
+| 설치 파일 | `dimpik_inst_x64_1.0.14.exe` |
 | 기본 설치 폴더 | `C:\Program Files\DIMPIK` (설치 시 관리자 권한 필요) |
 | 설치 후 시작 메뉴 이름 | 딤픽 |
-| 설치 프로그램 제거 목록 이름 | 딤픽 v1.0.13 (현행) |
+| 설치 프로그램 제거 목록 이름 | 딤픽 v1.0.14 (현행) |
 | 업데이트 방식 | 기존 AppId와 설치 경로를 유지하고 현재 폴더에 파일을 묻지 않고 덮어쓴다. 실행 중인 프로세스는 종료해야 업데이트할 수 있고, 설치 후 자동 재시작하지 않는다. |
 | 라이선스 | 개인·기업·관공서 모두 무료. 업무 및 영리 목적 사용 무료. LICENSE.txt에 한국어 번역과 MIT 영문 원문을 함께 포함하며, 영문 원문이 정식 문구다. 설치 화면과 도움말은 같은 파일을 사용한다. |
 
@@ -277,8 +277,9 @@ src/DIMPIK/
 
 ### P0 — 먼저 통과해야 함
 
-- [ ] Windows 10/11에서 `dotnet build` 성공. 오류 0개.
-- [ ] `build-exe.cmd`로 `release\app\DIMPIK.exe`(네이티브 상주부) 및 `release\app\editor\`(편집기 EXE/DLL) 생성. `build-installer.ps1`로 `release\setup\dimpik_inst_x64_1.0.13.exe` 생성.
+- [ ] Windows 11 x64에서 `dotnet build` 성공. 오류 0개.
+- [ ] `build-exe.cmd`로 `release\app\DIMPIK.exe`(네이티브 상주부) 및 `release\app\editor\`(편집기 EXE/DLL) 생성. `build-installer.ps1`로 `release\setup\dimpik_inst_x64_1.0.14.exe` 생성.
+- [ ] 설치 파일과 신규 설치·기존 버전 업데이트 직후 프로그램 폴더는 각각 20,000,000바이트 이하다. Windows에 기본 제공되는 구성 요소와 사용자 데이터는 제외한다.
 - [ ] EXE 더블클릭 시 정상 실행, 시작 예외 시 로그 확인 가능.
 - [ ] Print Screen 등록 충돌 시 앱 종료 없이 적절한 안내.
 - [ ] 영역 캡처 → 새 탭 → `Ctrl+C` → 외부 앱에 붙여넣기 정상.

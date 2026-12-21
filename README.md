@@ -1,5 +1,11 @@
 # DIMPIK
 
+## 1.0.14 개발판 · .NET Framework 4.8.1
+
+Windows 11 x64 22H2 이상에서는 기본 탑재된 .NET Framework 4.8.1로 편집기를 실행합니다. 다른 지원 Windows 환경에서는 [Microsoft .NET Framework 4.8.1](https://dotnet.microsoft.com/download/dotnet-framework/net481)을 먼저 설치해야 합니다. 설치 프로그램은 필수 버전을 확인하며 추가 런타임을 다운로드하지 않습니다.
+
+설치 EXE와 설치 직후 프로그램 폴더의 목표는 각각 20,000,000바이트 이하입니다. 기존 1.0.11~1.0.13의 자체 포함 런타임은 업데이트 시 정리합니다. [측정 결과와 Windows 검증 절차](docs/00_project/RELEASE_1.0.14.md)를 참고하세요. 아래 최신 다운로드는 공개 릴리즈를 가리킵니다.
+
 ## 1.0.13 (2026-12-16)
 
 Windows 로그인 자동 실행 등록을 확인하고 Windows에서 시작 앱을 끈 경우 안내합니다. 시작 시 트레이 아이콘 등록에 실패하면 다시 시도합니다.
@@ -22,9 +28,9 @@ DPI 배율을 반영한 실제 실행 화면을 [화면 캡처](docs/02_screen/s
 
 [최신 설치 파일 다운로드](https://github.com/mant81/DIMPIK/releases/latest) · [릴리즈 이력](CHANGELOG.md)
 
-Windows 10/11용 화면 캡처 및 주석 편집기의 개발 기반입니다. .NET 10 / WinForms를 사용하며 SDK `10.0.403`을 기준으로 합니다.
+DIMPIK은 Windows용 화면 캡처 및 주석 편집기입니다. 편집기는 WinForms를 사용하고 트레이는 네이티브 Win32로 동작합니다.
 
-기존 캡처 편집기를 DIMPIK 브랜드와 새 UI 셸로 전환했습니다. C# WinForms 캡처·편집 엔진은 유지하고 상단/좌측 도구 배치, 도구 옵션 flyout, DIMPIK 로고와 탭 중심 레이아웃을 적용했습니다. SDK 10.0.403에서 Release 빌드와 Windows smoke 검사를 통과했습니다. 네이티브 트레이와 설치 프로그램도 다시 빌드했습니다.
+기존 캡처 편집기를 DIMPIK 브랜드와 새 UI 셸로 전환했습니다. C# WinForms 캡처·편집 엔진은 유지하고 상단/좌측 도구 배치, 도구 옵션 flyout, DIMPIK 로고와 탭 중심 레이아웃을 적용했습니다. 이전 버전의 Windows 검증 결과는 각 버전 기록에 있습니다.
 
 ## 1.0.8 검증 (2026-11-16)
 
@@ -32,7 +38,7 @@ Windows 10/11용 화면 캡처 및 주석 편집기의 개발 기반입니다. .
 
 ## 빌드
 
-.NET 10 SDK `10.0.403`이 필요합니다. 런타임만으로는 빌드할 수 없습니다.
+.NET 10 SDK `10.0.403`이 필요합니다. SDK는 C# 컴파일과 NuGet 복원에 사용합니다. 실행 대상은 net481 x64입니다. 4.8.1 참조 어셈블리가 없는 빌드 환경에서는 첫 빌드 시 NuGet으로 복원합니다.
 
 [Windows x64용 .NET SDK 10.0.403 다운로드](https://builds.dotnet.microsoft.com/dotnet/Sdk/10.0.403/dotnet-sdk-10.0.403-win-x64.exe)
 
@@ -42,9 +48,9 @@ dotnet build src/DIMPIK/DIMPIK.csproj -c Release
 powershell -NoProfile -ExecutionPolicy Bypass -File build-installer.ps1
 ```
 
-설치 파일: `release\setup\dimpik_inst_x64_1.0.13.exe`. Visual Studio C++ Build Tools와 Inno Setup 6 컴파일러가 필요합니다. Inno Setup 경로가 다르면 `build-installer.ps1 -Compiler "ISCC.exe의 전체 경로"`로 지정합니다.
+설치 파일: `release\setup\dimpik_inst_x64_1.0.14.exe`. Visual Studio C++ Build Tools와 Inno Setup 6 컴파일러가 필요합니다. Inno Setup 경로가 다르면 `build-installer.ps1 -Compiler "ISCC.exe의 전체 경로"`로 지정합니다.
 
-설치형은 `DIMPIK.exe`(네이티브 트레이 상주부)와 `editor\DIMPIK.exe` 및 DLL·.NET 런타임을 분리합니다. `release\app\DIMPIK.exe` 하나만 배포하지 말고 설치 파일을 전달하세요. PDB는 설치 대상에서 제외됩니다. 기본 설치 폴더는 C:\Program Files\DIMPIK이며 설치할 때 관리자 권한이 필요합니다. 자동 실행은 원래 설치를 시작한 사용자 권한으로 등록합니다.
+설치형은 `DIMPIK.exe`(네이티브 트레이 상주부)와 `editor\DIMPIK.exe` 및 설정 파일·필수 라이브러리를 분리합니다. .NET 10 런타임은 포함하지 않습니다. `release\app\DIMPIK.exe` 하나만 배포하지 말고 설치 파일을 전달하세요. PDB는 설치 대상에서 제외됩니다. 기본 설치 폴더는 C:\Program Files\DIMPIK이며 설치할 때 관리자 권한이 필요합니다. 자동 실행은 원래 설치를 시작한 사용자 권한으로 등록합니다.
 업데이트는 설치 파일을 기존 프로그램에 덮어 설치하며, 기존 설치 폴더를 기본 경로로 사용합니다. 업데이트 전 실행 중인 DIMPIK을 종료하세요. 사용자 설정은 설치 폴더 밖에 있어 유지됩니다.
 
 배포 시 버전과 `CHANGELOG.md`를 갱신하고 설치 파일을 빌드한 뒤 소스를 커밋·푸시합니다. 이후 아래 명령으로 GitHub Release를 만듭니다. 현재 변경 이력과 GitHub 자동 릴리즈 노트가 포함되며, 설치 파일 업로드 검증 후 공개됩니다. 인증은 `GH_TOKEN`/`GITHUB_TOKEN` 또는 Git 자격 증명 관리자를 사용합니다.

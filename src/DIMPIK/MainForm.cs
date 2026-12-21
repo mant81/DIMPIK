@@ -22,7 +22,7 @@ public sealed class MainForm : Form
     private readonly GlobalHotkeyService hotkeys;
     private readonly AppSettings settings;
     private Label? selectedLabel;
-    private Panel? homePanel;
+    private readonly WelcomePanel homePanel;
     private Panel? ribbonPanel;
     private Action? relayout;
     private Action? syncProperties;
@@ -51,6 +51,7 @@ public sealed class MainForm : Form
     private ContextMenuStrip? sizeOptionsMenu;
     private bool exiting, capturing, updatingInspector, openingSettings;
     private bool fullScreen;
+    private readonly Action? queueWindowLayout;
     private FormBorderStyle windowedBorder;
     private FormWindowState windowedState;
     private Rectangle windowedBounds;
@@ -472,14 +473,14 @@ public sealed class MainForm : Form
                 bool popupIsShape = popupKind is AnnotationKind.Rectangle or AnnotationKind.Ellipse or AnnotationKind.RoundedRectangle or AnnotationKind.Line or AnnotationKind.Arrow or AnnotationKind.Triangle;
                 bool popupCanFill = popupKind is AnnotationKind.Rectangle or AnnotationKind.Ellipse or AnnotationKind.RoundedRectangle or AnnotationKind.Triangle;
                 shapeTitle.Visible = shapeRow.Visible = shapeSeparator.Visible = popupIsShape;
-                foreach (var (shape, choice) in shapeChoices) choice.Selected = shape == currentShape;
+                foreach (var pair in shapeChoices) pair.Value.Selected = pair.Key == currentShape;
                 propertyPalette.Visible = thicknessRow.Visible = true;
                 fillSeparator.Visible = fillTitle.Visible = fillRow.Visible = fill.Visible = fillSwatch.Visible = popupCanFill;
                 thicknessTitle.Visible = widthChoice.Visible = true;
                 dashed.Visible = fontSizeLabel.Visible = fontSize.Visible = bold.Visible = fontRow.Visible = false;
                 UpdateSwatches(currentInk);
                 updatingInspector = true;
-                try { width.Value = Math.Clamp((int)Math.Round(currentStroke), width.Minimum, width.Maximum); fill.Checked = currentFilled; dashed.Checked = currentDashed; fontSize.Value = Math.Clamp((decimal)currentTextSize, 8, 144); bold.Checked = currentBold; var sizes = new[] { 1, 2, 3, 5, 8, 10 }; widthChoice.SelectedIndex = Array.IndexOf(sizes, sizes.OrderBy(size => Math.Abs(size - currentStroke)).First()); }
+                try { width.Value = Numeric.Clamp((int)Math.Round(currentStroke), width.Minimum, width.Maximum); fill.Checked = currentFilled; dashed.Checked = currentDashed; fontSize.Value = Numeric.Clamp((decimal)currentTextSize, 8, 144); bold.Checked = currentBold; var sizes = new[] { 1, 2, 3, 5, 8, 10 }; widthChoice.SelectedIndex = Array.IndexOf(sizes, sizes.OrderBy(size => Math.Abs(size - currentStroke)).First()); }
                 finally { updatingInspector = false; }
                 fillSwatch.Enabled = fill.Checked;
                 strokeValueLabel.Text = $"{width.Value} px";
@@ -489,7 +490,7 @@ public sealed class MainForm : Form
             var kind = a?.Kind ?? ed.Tool;
             bool isShape = !cropping && kind is AnnotationKind.Rectangle or AnnotationKind.Ellipse or AnnotationKind.RoundedRectangle or AnnotationKind.Line or AnnotationKind.Arrow or AnnotationKind.Triangle;
             shapeTitle.Visible = shapeRow.Visible = shapeSeparator.Visible = isShape;
-            foreach (var (shape, choice) in shapeChoices) choice.Selected = kind == shape;
+            foreach (var pair in shapeChoices) pair.Value.Selected = kind == pair.Key;
             bool showFill = !cropping && kind is AnnotationKind.Rectangle or AnnotationKind.Ellipse or AnnotationKind.RoundedRectangle or AnnotationKind.Triangle;
             fill.Visible = fillSwatch.Visible = showFill;
             fillSeparator.Visible = fillTitle.Visible = fillRow.Visible = showFill;
@@ -507,7 +508,7 @@ public sealed class MainForm : Form
                 : kind == AnnotationKind.Text ? "클릭: 텍스트 입력 · Ctrl+Enter: 확정"
                 : kind != null ? "드래그로 주석 추가 · Esc: 선택" : "객체를 클릭해 선택하거나 편집 도구를 고르세요";
             updatingInspector = true;
-            try { fill.Checked = a?.Filled ?? ed.Filled; dashed.Checked = a?.Dashed ?? ed.Dashed; fontSize.Value = Math.Clamp((decimal)(a?.FontSize ?? ed.TextSize), 8, 144); bold.Checked = a?.Bold ?? ed.Bold; var sizes = new[] { 1, 2, 3, 5, 8, 10 }; var stroke = a?.Width ?? ed.Stroke; widthChoice.SelectedIndex = Array.IndexOf(sizes, sizes.OrderBy(size => Math.Abs(size - stroke)).First()); }
+            try { fill.Checked = a?.Filled ?? ed.Filled; dashed.Checked = a?.Dashed ?? ed.Dashed; fontSize.Value = Numeric.Clamp((decimal)(a?.FontSize ?? ed.TextSize), 8, 144); bold.Checked = a?.Bold ?? ed.Bold; var sizes = new[] { 1, 2, 3, 5, 8, 10 }; var stroke = a?.Width ?? ed.Stroke; widthChoice.SelectedIndex = Array.IndexOf(sizes, sizes.OrderBy(size => Math.Abs(size - stroke)).First()); }
             finally { updatingInspector = false; }
             fillSwatch.Enabled = fill.Checked;
             fillSwatch.SwatchColor = Color.FromArgb(55, a?.FillColor ?? ed.FillColor ?? a?.Color ?? ed.Ink); fillSwatch.Invalidate();
@@ -566,36 +567,15 @@ public sealed class MainForm : Form
         var hint = new Label { Text = "도구를 고르고 캔버스에서 드래그해 주석을 추가하세요.", Dock = DockStyle.None, Height = 28, ForeColor = Color.FromArgb(100, 116, 139), TextAlign = ContentAlignment.MiddleCenter, Font = new Font("Segoe UI", 8) };
         var workspace = new Panel { BackColor = Color.FromArgb(200, 224, 252) };
         var centerHost = new Panel { Dock = DockStyle.None, BackColor = Color.White };
-        var welcome = new Panel { Dock = DockStyle.Fill, BackColor = Color.FromArgb(241, 245, 249) };
-        var welcomeContent = new Panel { Size = new Size(640, 142), BackColor = Color.Transparent };
-        var welcomeTitle = new Label { Text = "캡처하고, 바로 편집하세요", Font = new Font("Segoe UI Semibold", 19, FontStyle.Bold), ForeColor = Color.FromArgb(15, 23, 42), TextAlign = ContentAlignment.MiddleCenter };
-        var welcomeSubtitle = new Label { Text = "Capture · Edit · Share   |   화면을 캡처하고, 편집해 공유하세요.", Font = new Font("Segoe UI", 9.5f), ForeColor = Color.FromArgb(100, 116, 139), TextAlign = ContentAlignment.MiddleCenter };
-        welcomeTitle.SetBounds(0, 0, welcomeContent.Width, 48);
-        welcomeSubtitle.SetBounds(0, 48, welcomeContent.Width, 36);
-        welcomeContent.Controls.Add(welcomeTitle);
-        welcomeContent.Controls.Add(welcomeSubtitle);
-        var welcomeButtonHost = new Panel { Location = new Point(0, 84), Size = new Size(welcomeContent.Width, 58) };
-        var welcomeButtons = new FlowLayoutPanel { Width = 420, Height = 46, FlowDirection = FlowDirection.LeftToRight, WrapContents = false, Margin = Padding.Empty };
-        var welcomeRegion = HeaderButton("영역 캡처", true); welcomeRegion.Width = 132; welcomeRegion.Click += (_, _) => _ = CaptureAsync(true);
-        var welcomeFull = HeaderButton("전체 화면", false); welcomeFull.Width = 132; welcomeFull.Click += (_, _) => _ = CaptureAsync(false);
-        var welcomeOpen = HeaderButton("이미지 열기", false); welcomeOpen.Width = 132; welcomeOpen.Click += (_, _) => OpenImage();
-        welcomeButtons.Controls.AddRange([welcomeRegion, welcomeFull, welcomeOpen]); welcomeButtonHost.Controls.Add(welcomeButtons);
-        welcomeContent.Controls.Add(welcomeButtonHost);
-        void CenterWelcomeContent()
-        {
-            int width = Math.Min(640, Math.Max(0, welcome.ClientSize.Width - 32));
-            welcomeContent.Size = new Size(width, 142);
-            welcomeTitle.SetBounds(0, 0, width, 48);
-            welcomeSubtitle.SetBounds(0, 48, width, 36);
-            welcomeButtonHost.SetBounds(0, 84, width, 58);
-            welcomeButtons.Location = new Point(Math.Max(0, (width - welcomeButtons.Width) / 2), 8);
-            welcomeContent.Location = new Point((welcome.ClientSize.Width - width) / 2, (welcome.ClientSize.Height - welcomeContent.Height) / 2);
-        }
-        welcome.Controls.Add(welcomeContent);
-        welcome.Resize += (_, _) => CenterWelcomeContent();
-        CenterWelcomeContent();
-        homePanel = new Panel { Dock = DockStyle.Fill, BackColor = Color.FromArgb(235, 241, 248) };
-        homePanel.Controls.Add(welcome); centerHost.Controls.Add(tabs); centerHost.Controls.Add(homePanel);
+        var welcomeRegion = HeaderButton("영역 캡처", true);
+        var welcomeFull = HeaderButton("전체 화면", false);
+        var welcomeOpen = HeaderButton("이미지 열기", false);
+        welcomeRegion.Click += (_, _) => _ = CaptureAsync(true);
+        welcomeFull.Click += (_, _) => _ = CaptureAsync(false);
+        welcomeOpen.Click += (_, _) => OpenImage();
+        homePanel = new WelcomePanel(welcomeRegion, welcomeFull, welcomeOpen) { Dock = DockStyle.Fill };
+        centerHost.Controls.Add(tabs);
+        centerHost.Controls.Add(homePanel);
         var tabStrip = new DocumentTabStrip(tabs) { Visible = false };
         tabStrip.CloseRequested += (_, index) => CloseTab(index);
         tabStrip.CaptureRequested += (_, _) => _ = CaptureAsync(settings.NewCaptureSelectRegion);
@@ -634,7 +614,6 @@ public sealed class MainForm : Form
         var infoIcon = StatusIcon("image", 20, 18); var zoomDownIcon = StatusIcon("zoom-minus", 20, 20); var zoomUpIcon = StatusIcon("zoom-plus", 20, 20); var fullScreenIcon = StatusIcon("fullscreen", 22, 20);
         Disposed += (_, _) => { infoIcon.Dispose(); zoomDownIcon.Dispose(); zoomUpIcon.Dispose(); fullScreenIcon.Dispose(); };
         var bar = new StatusStrip { Renderer = new EditorStatusRenderer(), Dock = DockStyle.None, AutoSize = false, BackColor = Color.FromArgb(232, 240, 253), SizingGrip = false, Padding = new Padding(ScaleUi(12), ScaleUi(2), ScaleUi(12), ScaleUi(2)), ImageScalingSize = new Size(ScaleUi(20), ScaleUi(20)) };
-        EditorTitleBar titleBar = null!;
         DpiChanged += (_, _) =>
         {
             menuBar.ImageScalingSize = new Size(ScaleUi(20), ScaleUi(20));
@@ -733,8 +712,10 @@ public sealed class MainForm : Form
                 sizeButton.Text = "크기";
                 sizeButton.Width = ScaleUi(58);
                 sizeButton.Height = ScaleUi(compact && !leftTools ? 52 : 76);
-                foreach (var (button, originalHeader) in headerTitles)
+                foreach (var pair in headerTitles)
                 {
+                    var button = pair.Key;
+                    var originalHeader = pair.Value;
                     if (!button.IconAboveText || button.Parent != headerActions) continue;
                     button.IconSize = 24;
                     button.Text = originalHeader.Text;
@@ -824,7 +805,8 @@ public sealed class MainForm : Form
                 : new Rectangle(0, toolbarHeight, w, Math.Max(0, h - toolbarHeight - statusHeight - galleryHeight));
             gallery.Bounds = new Rectangle(0, Math.Max(0, h - statusHeight - galleryHeight), w, galleryHeight);
             bar.Bounds = new Rectangle(0, Math.Max(0, h - statusHeight), w, statusHeight);
-            centerHost.Bounds = new Rectangle(0, 0, workspace.Width, workspace.Height);
+            centerHost.Bounds = workspace.ClientRectangle;
+            if (homePanel.Visible) homePanel.PerformLayout();
             PositionPlusTab();
             if (regionClipboard.Visible)
             {
@@ -839,8 +821,9 @@ public sealed class MainForm : Form
         shell.Dock = DockStyle.None;
         Controls.Add(shell);
         FormBorderStyle = FormBorderStyle.None;
-        titleBar = new EditorTitleBar(this) { Dock = DockStyle.None };
+        var titleBar = new EditorTitleBar(this);
         Controls.Add(titleBar);
+        titleBar.BringToFront();
         var resizeInput = new WindowResizeBorder(this);
         Disposed += (_, _) => resizeInput.Dispose();
         bool layingOutWindow = false;
@@ -850,9 +833,8 @@ public sealed class MainForm : Form
             layingOutWindow = true;
             try
             {
-                titleBar.SetBounds(0, 0, ClientSize.Width, ScaleUi(32));
-                titleBar.RefreshLayout();
-                titleBar.BringToFront();
+                titleBar.Height = ScaleUi(32);
+                titleBar.PerformLayout();
                 shell.SetBounds(0, titleBar.Bottom, ClientSize.Width, Math.Max(0, ClientSize.Height - titleBar.Bottom));
                 LayoutShell();
             }
@@ -862,10 +844,9 @@ public sealed class MainForm : Form
         Layout += (_, _) => LayoutWindow();
         ClientSizeChanged += (_, _) => LayoutWindow();
         bool fittingMaximized = false;
-        void FitMaximizedWindow()
+        void FitMaximizedWindow(Rectangle area)
         {
             if (fittingMaximized || fullScreen || !IsHandleCreated || WindowState != FormWindowState.Maximized) return;
-            var area = Screen.FromHandle(Handle).WorkingArea;
             if (Bounds == area) return;
 
             // Correct the live window after Windows applies its frame offsets, preserving RestoreBounds.
@@ -881,7 +862,7 @@ public sealed class MainForm : Form
         string? dragMonitor = null;
         void QueueWindowLayout()
         {
-            if (layoutPending || fittingMaximized || !IsHandleCreated || IsDisposed) return;
+            if (layoutPending || fittingMaximized || !IsHandleCreated || IsDisposed || Disposing) return;
             layoutPending = true;
             BeginInvoke(new Action(() =>
             {
@@ -891,18 +872,14 @@ public sealed class MainForm : Form
         }
         void ConstrainWindow()
         {
-            if (WindowState == FormWindowState.Minimized) return;
+            if (!Visible || WindowState == FormWindowState.Minimized) return;
             bool updatePixels = dpiPending;
             dpiPending = false;
-            FitMaximizedWindow();
-            if (!fullScreen && dragMonitor == null && WindowState == FormWindowState.Normal)
-            {
-                var area = Screen.FromControl(this).WorkingArea;
-                MinimumSize = new Size(Math.Min(ScaleUi(900), area.Width), Math.Min(ScaleUi(500), area.Height));
-                int width = Math.Min(Width, area.Width), height = Math.Min(Height, area.Height);
-                Bounds = new Rectangle(Math.Clamp(Left, area.Left, area.Right - width),
-                    Math.Clamp(Top, area.Top, area.Bottom - height), width, height);
-            }
+            var layout = CurrentWindowLayout(Handle);
+            if (dragMonitor == null) MinimumSize = layout.Limit(new Size(ScaleUi(900), ScaleUi(500)));
+            FitMaximizedWindow(layout.Area);
+            if (dragMonitor == null && WindowState == FormWindowState.Normal)
+                Bounds = fullScreen ? layout.Area : layout.Fit(Bounds);
             // Finish docking at the destination DPI before centering in the visible viewport.
             LayoutWindow();
             centerHost.PerformLayout();
@@ -921,7 +898,9 @@ public sealed class MainForm : Form
             }
             bar.PerformLayout();
         }
+        queueWindowLayout = QueueWindowLayout;
         Shown += (_, _) => QueueWindowLayout();
+        VisibleChanged += (_, _) => { if (Visible) QueueWindowLayout(); };
         ResizeBegin += (_, _) => dragMonitor = Screen.FromHandle(Handle).DeviceName;
         ResizeEnd += (_, _) =>
         {
@@ -931,9 +910,11 @@ public sealed class MainForm : Form
                 WindowState = FormWindowState.Maximized;
             QueueWindowLayout();
         };
+        var lastState = WindowState;
         void OnWindowMovedOrResized(object? sender, EventArgs e)
         {
-            if (WindowState == FormWindowState.Maximized) QueueWindowLayout();
+            if (WindowState != lastState || WindowState == FormWindowState.Maximized) QueueWindowLayout();
+            lastState = WindowState;
         }
         LocationChanged += OnWindowMovedOrResized;
         Resize += OnWindowMovedOrResized;
@@ -960,7 +941,7 @@ public sealed class MainForm : Form
                 {
                     var session = SessionService.Load();
                     foreach (var document in session.Documents) AddDocumentCore(document);
-                    if (tabs.TabCount > 0) tabs.SelectedIndex = Math.Clamp(session.SelectedIndex, 0, tabs.TabCount - 1);
+                    if (tabs.TabCount > 0) tabs.SelectedIndex = Numeric.Clamp(session.SelectedIndex, 0, tabs.TabCount - 1);
                     BeginInvoke(new Action(() =>
                     {
                         for (int i = 0; i < Math.Min(tabs.TabCount, session.Scrolls.Count); i++)
@@ -1110,7 +1091,7 @@ public sealed class MainForm : Form
         page.Controls.Add(new CanvasRuler(editor, true) { Visible = settings.ShowRulers });
         page.Controls.Add(new CanvasRuler(editor, false) { Visible = settings.ShowRulers });
         tabs.TabPages.Add(page);
-        tabs.Visible = true; if (homePanel != null) homePanel.Visible = false;
+        tabs.Visible = true; homePanel.Visible = false;
         tabs.SelectedTab = page; relayout?.Invoke(); tabs.PerformLayout(); page.PerformLayout(); panel.PerformLayout();
         BeginInvoke(new Action(() =>
         {
@@ -1262,8 +1243,8 @@ public sealed class MainForm : Form
         var keepRatio = new CheckBox { Text = "이미지 비율 유지", Checked = false, AutoSize = true, Location = new Point(18, 108) };
         canvasMode.CheckedChanged += (_, _) => keepRatio.Enabled = !canvasMode.Checked;
         bool updating = false;
-        widthInput.ValueChanged += (_, _) => { if (!updating && keepRatio.Checked) { updating = true; heightInput.Value = Math.Clamp(Math.Round(widthInput.Value * original.Height / original.Width), 1, 32768); updating = false; } };
-        heightInput.ValueChanged += (_, _) => { if (!updating && keepRatio.Checked) { updating = true; widthInput.Value = Math.Clamp(Math.Round(heightInput.Value * original.Width / original.Height), 1, 32768); updating = false; } };
+        widthInput.ValueChanged += (_, _) => { if (!updating && keepRatio.Checked) { updating = true; heightInput.Value = Numeric.Clamp(Math.Round(widthInput.Value * original.Height / original.Width), 1, 32768); updating = false; } };
+        heightInput.ValueChanged += (_, _) => { if (!updating && keepRatio.Checked) { updating = true; widthInput.Value = Numeric.Clamp(Math.Round(heightInput.Value * original.Width / original.Height), 1, 32768); updating = false; } };
         var apply = new Button { Text = "적용", DialogResult = DialogResult.OK, Location = new Point(151, 156), Size = new Size(72, 28) };
         var cancel = new Button { Text = "취소", DialogResult = DialogResult.Cancel, Location = new Point(229, 156), Size = new Size(72, 28) };
         dialog.Controls.AddRange([new Label { Text = "너비 (px)", AutoSize = true, Location = new Point(18, 21) }, new Label { Text = "높이 (px)", AutoSize = true, Location = new Point(18, 55) }, widthInput, heightInput, canvasMode, keepRatio, apply, cancel]);
@@ -1303,7 +1284,7 @@ public sealed class MainForm : Form
             if (answer == DialogResult.Cancel || (answer == DialogResult.Yes && !Save())) return false;
         }
         tabs.TabPages.Remove(page); page.Dispose(); document.Dispose();
-        if (tabs.TabCount == 0) { tabs.Visible = false; if (homePanel != null) homePanel.Visible = true; }
+        if (tabs.TabCount == 0) { tabs.Visible = false; homePanel.Visible = true; }
         relayout?.Invoke();
         RefreshStatus(); return true;
     }
@@ -1319,7 +1300,7 @@ public sealed class MainForm : Form
         if (Editor is not { } editor || editor.Parent is not Panel panel) return;
         var point = anchor ?? new Point(editor.Width / 2, editor.Height / 2);
         var viewport = panel.PointToClient(editor.PointToScreen(point));
-        float old = editor.Document.Zoom; editor.Document.Zoom = Math.Clamp(old * factor, .05f, 8);
+        float old = editor.Document.Zoom; editor.Document.Zoom = Numeric.Clamp(old * factor, .05f, 8);
         panel.AutoScrollPosition = Point.Empty; editor.UpdateSize();
         editor.Location = new Point(Math.Max(16, (panel.ClientSize.Width - editor.Width) / 2), Math.Max(16, (panel.ClientSize.Height - editor.Height) / 2));
         panel.AutoScrollPosition = new Point(Math.Max(0, editor.Left + (int)(point.X * editor.Document.Zoom / old) - viewport.X), Math.Max(0, editor.Top + (int)(point.Y * editor.Document.Zoom / old) - viewport.Y));
@@ -1332,8 +1313,8 @@ public sealed class MainForm : Form
             var screen = Screen.FromControl(this);
             windowedBorder = FormBorderStyle; windowedState = WindowState;
             windowedBounds = WindowState == FormWindowState.Normal ? Bounds : RestoreBounds;
-            WindowState = FormWindowState.Normal; FormBorderStyle = FormBorderStyle.None;
             fullScreen = true;
+            WindowState = FormWindowState.Normal; FormBorderStyle = FormBorderStyle.None;
             Bounds = screen.Bounds;
         }
         else
@@ -1343,6 +1324,7 @@ public sealed class MainForm : Form
             if (windowedBounds.Width > 0 && windowedBounds.Height > 0) Bounds = windowedBounds;
             WindowState = windowedState;
         }
+        queueWindowLayout?.Invoke();
         relayout?.Invoke();
     }
     private void Fit()
@@ -1350,7 +1332,7 @@ public sealed class MainForm : Form
         if (Editor is not { } editor || editor.Parent is not Panel panel) return;
         float availableWidth = Math.Max(1, panel.ClientSize.Width - panel.Padding.Horizontal);
         float availableHeight = Math.Max(1, panel.ClientSize.Height - panel.Padding.Vertical);
-        editor.Document.Zoom = Math.Clamp(Math.Min(1f, Math.Min(availableWidth / editor.Document.CanvasSize.Width, availableHeight / editor.Document.CanvasSize.Height)), .05f, 1);
+        editor.Document.Zoom = Numeric.Clamp(Math.Min(1f, Math.Min(availableWidth / editor.Document.CanvasSize.Width, availableHeight / editor.Document.CanvasSize.Height)), .05f, 1);
         ResetCanvasViewport(editor);
         RefreshStatus();
     }
@@ -1407,7 +1389,7 @@ public sealed class MainForm : Form
                 {
                     var stroke = selected?.Width ?? activeEditor.Stroke;
                     currentStroke = stroke;
-                    strokeControl.Value = Math.Clamp((int)Math.Round(stroke), strokeControl.Minimum, strokeControl.Maximum);
+                    strokeControl.Value = Numeric.Clamp((int)Math.Round(stroke), strokeControl.Minimum, strokeControl.Maximum);
                     if (strokeValueLabel != null) strokeValueLabel.Text = $"{strokeControl.Value} px";
                 }
                 finally { updatingInspector = false; }
@@ -1510,6 +1492,12 @@ public sealed class MainForm : Form
         }
     }
 
+    private WindowLayout CurrentWindowLayout(IntPtr window)
+    {
+        var screen = Screen.FromHandle(window);
+        return new WindowLayout(screen.Bounds, screen.WorkingArea, fullScreen);
+    }
+
     [StructLayout(LayoutKind.Sequential)]
     private struct WindowMinMaxInfo
     {
@@ -1518,7 +1506,13 @@ public sealed class MainForm : Form
 
     protected override void WndProc(ref Message m)
     {
-        const int WmPaint = 0x000F;
+        const int WmPaint = 0x000F, WmDisplayChange = 0x007E, WmSettingChange = 0x001A, SpiSetWorkArea = 0x002F;
+        if (m.Msg == WmDisplayChange || (m.Msg == WmSettingChange && m.WParam == (IntPtr)SpiSetWorkArea))
+        {
+            base.WndProc(ref m);
+            queueWindowLayout?.Invoke();
+            return;
+        }
         if (m.Msg == WmPaint)
         {
             base.WndProc(ref m);
@@ -1536,11 +1530,12 @@ public sealed class MainForm : Form
         if (m.Msg == 0x24 && FormBorderStyle == FormBorderStyle.None)
         {
             base.WndProc(ref m);
-            var screen = Screen.FromHandle(Handle);
-            var area = fullScreen ? screen.Bounds : screen.WorkingArea;
+            var layout = CurrentWindowLayout(m.HWnd);
             var limits = Marshal.PtrToStructure<WindowMinMaxInfo>(m.LParam);
-            limits.MaxPosition = new Point(area.Left - screen.Bounds.Left, area.Top - screen.Bounds.Top);
-            limits.MaxSize = new Point(area.Width, area.Height);
+            limits.MaxPosition = layout.MaxPosition;
+            limits.MaxSize = limits.MaxTrackSize = new Point(layout.Area.Width, layout.Area.Height);
+            limits.MinTrackSize = new Point(Math.Min(limits.MinTrackSize.X, layout.Area.Width),
+                Math.Min(limits.MinTrackSize.Y, layout.Area.Height));
             Marshal.StructureToPtr(limits, m.LParam, false);
             m.Result = IntPtr.Zero;
             return;
@@ -1567,7 +1562,7 @@ public sealed class MainForm : Form
             else if (!fullScreen && Controls.OfType<EditorTitleBar>().FirstOrDefault() is { } title && title.Bounds.Contains(point))
             {
                 var child = title.GetChildAtPoint(new Point(point.X - title.Left, point.Y - title.Top));
-                if (child is not Button) m.Result = (IntPtr)2; // HTCAPTION: native dragging and double-click messages.
+                m.Result = child is Button ? (IntPtr)1 : (IntPtr)2; // HTCLIENT for buttons, HTCAPTION for dragging.
             }
             return;
         }

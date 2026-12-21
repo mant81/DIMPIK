@@ -82,7 +82,7 @@ public sealed class RegionClipboardPanel : UserControl
         var layout = (TableLayoutPanel)Controls[0];
         int fixedHeight = Padding.Vertical + 2 + (int)layout.RowStyles.Cast<RowStyle>()
             .Where(row => row.SizeType == SizeType.Absolute).Sum(row => row.Height);
-        return Math.Max(0, Math.Min(availableHeight, fixedHeight + Math.Clamp(ItemCount, 1, 3) * preview.ItemHeight + 8));
+        return Math.Max(0, Math.Min(availableHeight, fixedHeight + Numeric.Clamp(ItemCount, 1, 3) * preview.ItemHeight + 8));
     }
     public void SelectItem(int index) => preview.SelectedIndex = index;
     private void UpdateActions() { details.Text = $"복사한 영역 {ItemCount}개 · 최대 12개"; paste.Enabled = canPaste && Snapshot != null; }

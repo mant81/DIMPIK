@@ -24,7 +24,7 @@ internal static class CaptureNames
             !DateTime.TryParseExact(name[..19], FileTimeFormat, CultureInfo.InvariantCulture, DateTimeStyles.None, out var captured))
             return name;
         string suffix = name[19..^4];
-        if (suffix.Length > 0 && (!suffix.StartsWith(" (") || !suffix.EndsWith(')') || !int.TryParse(suffix[2..^1], out _))) return name;
+        if (suffix.Length > 0 && (!suffix.StartsWith(" (") || !suffix.EndsWith(")", StringComparison.Ordinal) || !int.TryParse(suffix[2..^1], out _))) return name;
         return captured.ToString("yyyy-MM-dd HH:mm:ss", CultureInfo.InvariantCulture) + suffix;
     }
 }

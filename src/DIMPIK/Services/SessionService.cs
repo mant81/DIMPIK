@@ -40,8 +40,8 @@ public static class SessionService
         }
         finally
         {
-            if (plaintext != null) CryptographicOperations.ZeroMemory(plaintext);
-            CryptographicOperations.ZeroMemory(stream.GetBuffer().AsSpan(0, (int)stream.Length));
+            if (plaintext != null) FileOperations.ZeroMemory(plaintext);
+            FileOperations.ZeroMemory(stream.GetBuffer());
         }
     }
 
@@ -54,7 +54,7 @@ public static class SessionService
         {
             if (stream.Length < 1 || stream.Length > MaxSessionBytes + 1024 * 1024)
                 throw new InvalidDataException("세션 파일 크기가 올바르지 않습니다.");
-            stored = new byte[(int)stream.Length]; stream.ReadExactly(stored);
+            stored = new byte[(int)stream.Length]; FileOperations.ReadExactly(stream, stored);
         }
         byte[]? plaintext = null;
         List<CaptureDocument> docs = [];
@@ -63,7 +63,7 @@ public static class SessionService
             bool encrypted = stored.AsSpan().StartsWith(Header);
             if (encrypted)
             {
-                try { plaintext = ProtectedData.Unprotect(stored[Header.Length..], Entropy, DataProtectionScope.CurrentUser); }
+                try { plaintext = ProtectedData.Unprotect(stored.AsSpan(Header.Length).ToArray(), Entropy, DataProtectionScope.CurrentUser); }
                 catch (CryptographicException e) { throw new InvalidDataException("세션이 변조되었거나 현재 Windows 계정에서 복호화할 수 없습니다.", e); }
             }
             else plaintext = stored; // Validate and migrate the previous JSON format in place.
@@ -82,8 +82,8 @@ public static class SessionService
         }
         finally
         {
-            if (plaintext != null && !ReferenceEquals(plaintext, stored)) CryptographicOperations.ZeroMemory(plaintext);
-            CryptographicOperations.ZeroMemory(stored);
+            if (plaintext != null && !ReferenceEquals(plaintext, stored)) FileOperations.ZeroMemory(plaintext);
+            FileOperations.ZeroMemory(stored);
         }
     }
 
@@ -98,9 +98,11 @@ public static class SessionService
         {
             using (var stream = new FileStream(temporary, FileMode.CreateNew, FileAccess.Write, FileShare.None))
             {
-                stream.Write(Header); stream.Write(encrypted); stream.Flush(true);
+                stream.Write(Header, 0, Header.Length);
+                stream.Write(encrypted, 0, encrypted.Length);
+                stream.Flush(true);
             }
-            File.Move(temporary, path, true);
+            FileOperations.Commit(temporary, path);
         }
         finally { if (File.Exists(temporary)) File.Delete(temporary); }
     }
@@ -160,7 +162,7 @@ public static class SessionService
                 throw new InvalidDataException("세션 주석 수가 제한을 초과합니다.");
             foreach (var a in items)
             {
-                if (a == null || !Enum.IsDefined(a.Kind) || a.Text == null || a.Text.Length > 16_384 ||
+                if (a == null || !Enum.IsDefined(typeof(AnnotationKind), a.Kind) || a.Text == null || a.Text.Length > 16_384 ||
                     !ValidNumber(a.Bounds.X, -1_000_000, 1_000_000) || !ValidNumber(a.Bounds.Y, -1_000_000, 1_000_000) ||
                     !ValidNumber(a.Bounds.Width, 0, 1_000_000) || !ValidNumber(a.Bounds.Height, 0, 1_000_000) ||
                     !ValidNumber(a.Width, .01f, 4096) || !ValidNumber(a.FontSize, 1, 4096))
@@ -171,7 +173,7 @@ public static class SessionService
                     throw new InvalidDataException("세션의 펜 경로가 올바르지 않습니다.");
                 if (a.Kind == AnnotationKind.Image || (a.Kind == AnnotationKind.PixelPatch && a.EffectKind == null)) Image(a.ImageData);
                 if (a.Kind == AnnotationKind.PixelPatch && a.EffectKind is { } effect &&
-                    (!Enum.IsDefined(effect) || a.EffectStrength is < 2 or > 64))
+                    (!Enum.IsDefined(typeof(PixelEffectKind), effect) || a.EffectStrength is < 2 or > 64))
                     throw new InvalidDataException("세션의 모자이크/블러 설정이 올바르지 않습니다.");
             }
         }
@@ -179,7 +181,7 @@ public static class SessionService
         {
             if (doc == null || string.IsNullOrWhiteSpace(doc.Name) || doc.Name.Length > 255 || doc.Name.IndexOfAny(['/', '\\', '\0']) >= 0 ||
                 !ValidNumber(doc.Zoom, .01f, 16) || doc.Undo == null || doc.Undo.Count > MaxUndo || doc.Redo?.Count > MaxUndo ||
-                (doc.SavePath != null && (doc.SavePath.Length > 32767 || doc.SavePath.Contains('\0') || !Path.IsPathFullyQualified(doc.SavePath))))
+                (doc.SavePath != null && (doc.SavePath.Length > 32767 || doc.SavePath.Contains('\0') || !FileOperations.IsFullyQualified(doc.SavePath))))
                 throw new InvalidDataException("세션 문서 값이 올바르지 않습니다.");
             if ((doc.CanvasWidth == 0) != (doc.CanvasHeight == 0) || doc.CanvasWidth < 0 || doc.CanvasHeight < 0)
                 throw new InvalidDataException("Invalid canvas dimensions.");
@@ -206,12 +208,11 @@ public static class SessionService
             if (scroll.X < 0 || scroll.Y < 0 || scroll.X > 1_000_000 || scroll.Y > 1_000_000)
                 throw new InvalidDataException("세션 스크롤 값이 올바르지 않습니다.");
     }
-    private static bool ValidNumber(float value, float minimum, float maximum) => float.IsFinite(value) && value >= minimum && value <= maximum;
+    private static bool ValidNumber(float value, float minimum, float maximum) => Numeric.IsFinite(value) && value >= minimum && value <= maximum;
 
     private sealed class LimitedStream : MemoryStream
     {
         public override void Write(byte[] buffer, int offset, int count) { Check(count); base.Write(buffer, offset, count); }
-        public override void Write(ReadOnlySpan<byte> buffer) { Check(buffer.Length); base.Write(buffer); }
         public override void WriteByte(byte value) { Check(1); base.WriteByte(value); }
         private void Check(int count) { if (Position + count > MaxSessionBytes) throw new InvalidDataException("세션이 128MiB 제한을 초과합니다."); }
     }

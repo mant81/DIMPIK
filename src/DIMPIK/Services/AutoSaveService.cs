@@ -6,7 +6,7 @@ public static class AutoSaveService
 {
     public static string SaveOriginal(CaptureDocument document, string folder)
     {
-        if (string.IsNullOrWhiteSpace(folder) || !Path.IsPathFullyQualified(folder))
+        if (string.IsNullOrWhiteSpace(folder) || !FileOperations.IsFullyQualified(folder))
             throw new ArgumentException("자동 저장 폴더의 전체 경로를 지정하세요.");
         Directory.CreateDirectory(folder);
         string stem = Path.GetFileNameWithoutExtension(document.Name);

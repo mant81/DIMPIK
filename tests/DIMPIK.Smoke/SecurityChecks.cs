@@ -23,7 +23,7 @@ internal static class SecurityChecks
             Check(!Encoding.UTF8.GetString(encrypted).Contains("private-"), "No plaintext document names or annotations on disk");
             Check(Directory.GetFiles(folder, "*.tmp").Length == 0, "No temporary files left behind");
             Dispose(SessionService.Load(path));
-            byte[] legacy = ProtectedData.Unprotect(encrypted[header.Length..], "AAStudio.kr/ASnapdo/session/v1"u8.ToArray(), DataProtectionScope.CurrentUser);
+            byte[] legacy = ProtectedData.Unprotect(encrypted.AsSpan(header.Length).ToArray(), "AAStudio.kr/ASnapdo/session/v1"u8.ToArray(), DataProtectionScope.CurrentUser);
             try
             {
                 var corrupted = (byte[])encrypted.Clone(); corrupted[corrupted.Length / 2] ^= 0x80;
@@ -48,6 +48,8 @@ internal static class SecurityChecks
                 Invalid(node => node["Documents"] = null, "Null documents rejected");
                 Invalid(node => node["Documents"]![0]!["Zoom"] = -1, "Invalid zoom rejected");
                 Invalid(node => node["Documents"]![0]!["Name"] = "../capture.png", "Document path traversal rejected");
+                foreach (var relative in new[] { @"capture.png", @"C:capture.png", @"\capture.png", @"1:\capture.png" })
+                    Invalid(node => node["Documents"]![0]!["SavePath"] = relative, "Non-absolute save path rejected");
                 Invalid(node => node["Documents"]![0]!["Annotations"]![0]!["Kind"] = 999, "Unknown annotation kind rejected");
                 Invalid(node => node["Documents"]![0]!["Annotations"]![0]!["Bounds"]!["Width"] = -5, "Invalid geometry rejected");
                 Invalid(node => node["Documents"]![0]!["Image"] = "not-an-image", "Invalid base64 image rejected");
@@ -62,7 +64,7 @@ internal static class SecurityChecks
                 using (var oversized = new FileStream(path, FileMode.Create)) oversized.SetLength(SessionService.MaxSessionBytes + 1024L * 1024 + 1);
                 Reject(() => Dispose(SessionService.Load(path)), "Oversized session rejected before reading");
             }
-            finally { CryptographicOperations.ZeroMemory(legacy); }
+            finally { Array.Clear(legacy, 0, legacy.Length); }
 
             foreach (var format in new[] { System.Drawing.Imaging.ImageFormat.Png, System.Drawing.Imaging.ImageFormat.Jpeg, System.Drawing.Imaging.ImageFormat.Bmp })
             {
@@ -79,6 +81,9 @@ internal static class SecurityChecks
                 Reject(() => SettingsService.Load(), "Oversized settings rejected before reading");
             }
             finally { Environment.SetEnvironmentVariable("DIMPIK_DATA_DIR", previousFolder); }
+            string truncated = Path.Combine(folder, "truncated.png");
+            File.WriteAllBytes(truncated, new byte[25]);
+            Reject(() => { using var bitmap = ImageSafety.LoadFile(truncated); }, "Truncated image header rejected");
             string oversizedImage = Path.Combine(folder, "oversized.bmp");
             using (var wide = new Bitmap(ImageSafety.MaxDimension + 1, 1)) wide.Save(oversizedImage, System.Drawing.Imaging.ImageFormat.Bmp);
             Reject(() => { using var bitmap = ImageSafety.LoadFile(oversizedImage); }, "Oversized dimensions rejected before cloning");

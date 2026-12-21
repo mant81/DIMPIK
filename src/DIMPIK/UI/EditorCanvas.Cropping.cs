@@ -32,7 +32,7 @@ public sealed partial class EditorCanvas
     }
     public void SetEffectStrength(int strength)
     {
-        EffectStrength = Math.Clamp(strength, 2, 64);
+        EffectStrength = Numeric.Clamp(strength, 2, 64);
     }
     public void CancelCrop()
     {
@@ -76,7 +76,7 @@ public sealed partial class EditorCanvas
         if (cropHandle == -2)
             CropBounds = Rectangle.FromLTRB(Math.Min(sx, x), Math.Min(sy, y), Math.Max(sx, x), Math.Max(sy, y));
         else if (cropHandle == -1)
-            CropBounds = new(Math.Clamp(cropOriginal.X + x - sx, 0, Document.CanvasSize.Width - cropOriginal.Width), Math.Clamp(cropOriginal.Y + y - sy, 0, Document.CanvasSize.Height - cropOriginal.Height), cropOriginal.Width, cropOriginal.Height);
+            CropBounds = new(Numeric.Clamp(cropOriginal.X + x - sx, 0, Document.CanvasSize.Width - cropOriginal.Width), Numeric.Clamp(cropOriginal.Y + y - sy, 0, Document.CanvasSize.Height - cropOriginal.Height), cropOriginal.Width, cropOriginal.Height);
         else
         {
             int l = cropOriginal.Left, r = cropOriginal.Right, t = cropOriginal.Top, b = cropOriginal.Bottom;

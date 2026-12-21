@@ -53,10 +53,10 @@ public sealed class ClipboardService
         {
             var a = item.Copy(true);
             var b = a.Bounds;
-            var width = Math.Clamp(b.Width * sx, 1, document.CanvasSize.Width);
-            var height = Math.Clamp(b.Height * sy, 1, document.CanvasSize.Height);
-            a.Bounds = new(Math.Clamp(b.X * sx + offset, 0, document.CanvasSize.Width - width), Math.Clamp(b.Y * sy + offset, 0, document.CanvasSize.Height - height), width, height);
-            a.FontSize = Math.Clamp(a.FontSize * Math.Min(sx, sy), 8, 144);
+            var width = Numeric.Clamp(b.Width * sx, 1, document.CanvasSize.Width);
+            var height = Numeric.Clamp(b.Height * sy, 1, document.CanvasSize.Height);
+            a.Bounds = new(Numeric.Clamp(b.X * sx + offset, 0, document.CanvasSize.Width - width), Numeric.Clamp(b.Y * sy + offset, 0, document.CanvasSize.Height - height), width, height);
+            a.FontSize = Numeric.Clamp(a.FontSize * Math.Min(sx, sy), 8, 144);
             a.Width = Math.Max(1, a.Width * Math.Min(sx, sy));
             document.Annotations.Add(a);
             if (selectPasted) document.Selection = a.Id;

@@ -47,7 +47,7 @@ public static class SettingsService
         if (File.Exists(path)) File.Copy(path, path + ".bak", true);
         var temporary = path + ".tmp";
         File.WriteAllText(temporary, JsonSerializer.Serialize(settings, new JsonSerializerOptions { WriteIndented = true }));
-        File.Move(temporary, path, true);
+        FileOperations.Commit(temporary, path);
     }
 
     private static bool IsLegacyAutoSaveFolder(string? folder)
@@ -55,8 +55,8 @@ public static class SettingsService
         if (string.IsNullOrWhiteSpace(folder)) return false;
         try
         {
-            string oldDefault = Path.TrimEndingDirectorySeparator(Path.GetFullPath(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyPictures), "ASnapdo")));
-            string configured = Path.TrimEndingDirectorySeparator(Path.GetFullPath(folder));
+            string oldDefault = Path.GetFullPath(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyPictures), "ASnapdo"));
+            string configured = Path.GetFullPath(folder).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
             return string.Equals(configured, oldDefault, StringComparison.OrdinalIgnoreCase);
         }
         catch (Exception error) when (error is ArgumentException or NotSupportedException or PathTooLongException) { return false; }

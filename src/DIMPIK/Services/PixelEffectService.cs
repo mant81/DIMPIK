@@ -20,7 +20,7 @@ public static class PixelEffectService
                 int width = result.Width, height = result.Height, row = checked(width * 4);
                 var pixels = new byte[checked(row * height)];
                 for (int y = 0; y < height; y++) Marshal.Copy(data.Scan0 + y * data.Stride, pixels, y * row, row);
-                strength = Math.Clamp(strength, 2, 64);
+                strength = Numeric.Clamp(strength, 2, 64);
                 if (effect == PixelEffectKind.Mosaic) Mosaic(pixels, width, height, strength);
                 else pixels = BlurPass(BlurPass(pixels, width, height, strength, false), width, height, strength, true);
                 for (int y = 0; y < height; y++) Marshal.Copy(pixels, y * row, data.Scan0 + y * data.Stride, row);

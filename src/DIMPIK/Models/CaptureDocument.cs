@@ -29,7 +29,7 @@ public sealed class CaptureDocument : IDisposable
     private UndoState Snapshot(Bitmap? image = null) => new(Annotations.Select(a => a.Copy()).ToList(), image, CanvasSize, ImageBounds);
     public bool SetImageBounds(RectangleF bounds, bool checkpoint = true)
     {
-        if (!float.IsFinite(bounds.X) || !float.IsFinite(bounds.Y) || !float.IsFinite(bounds.Width) || !float.IsFinite(bounds.Height) ||
+        if (!Numeric.IsFinite(bounds.X) || !Numeric.IsFinite(bounds.Y) || !Numeric.IsFinite(bounds.Width) || !Numeric.IsFinite(bounds.Height) ||
             Math.Abs(bounds.X) > 1_000_000 || Math.Abs(bounds.Y) > 1_000_000 || bounds.Width is < 1 or > 1_000_000 || bounds.Height is < 1 or > 1_000_000 || bounds == ImageBounds) return false;
         if (checkpoint) { undo.Push(Snapshot()); ClearStack(redo); }
         ImageBounds = bounds;
@@ -47,8 +47,9 @@ public sealed class CaptureDocument : IDisposable
     public void Saved() => Dirty = false;
     public void Undo()
     {
-        if (undo.TryPop(out var previous))
+        if (undo.Count > 0)
         {
+            var previous = undo.Pop();
             redo.Push(Snapshot(previous.Image == null ? null : Image));
             if (previous.Image != null) Image = previous.Image;
             if (previous.CanvasSize is { } canvas) CanvasSize = canvas;
@@ -58,8 +59,9 @@ public sealed class CaptureDocument : IDisposable
     }
     public void Redo()
     {
-        if (redo.TryPop(out var next))
+        if (redo.Count > 0)
         {
+            var next = redo.Pop();
             undo.Push(Snapshot(next.Image == null ? null : Image));
             if (next.Image != null) Image = next.Image;
             if (next.CanvasSize is { } canvas) CanvasSize = canvas;
@@ -100,7 +102,7 @@ public sealed class CaptureDocument : IDisposable
         {
             a.Bounds = new RectangleF(a.Bounds.X * sx, a.Bounds.Y * sy, a.Bounds.Width * sx, a.Bounds.Height * sy);
             float scale = Math.Min(sx, sy);
-            a.Width = Math.Clamp(a.Width * scale, .01f, 4096); a.FontSize = Math.Clamp(a.FontSize * scale, 1, 4096);
+            a.Width = Numeric.Clamp(a.Width * scale, .01f, 4096); a.FontSize = Numeric.Clamp(a.FontSize * scale, 1, 4096);
         }
         var resized = new Bitmap(size.Width, size.Height, System.Drawing.Imaging.PixelFormat.Format32bppArgb);
         try
@@ -170,7 +172,7 @@ public sealed class CaptureDocument : IDisposable
     {
         region.Intersect(new Rectangle(Point.Empty, CanvasSize));
         if (region.Width < 1 || region.Height < 1) return false;
-        var edit = new Annotation { Kind = AnnotationKind.PixelPatch, Bounds = region, EffectKind = effect, EffectStrength = Math.Clamp(strength, 2, 64) };
+        var edit = new Annotation { Kind = AnnotationKind.PixelPatch, Bounds = region, EffectKind = effect, EffectStrength = Numeric.Clamp(strength, 2, 64) };
         Checkpoint(); Annotations.Add(edit); Selection = edit.Id; Changed(); return true;
     }
     public Bitmap PreviewPixelEffect(Rectangle region, Services.PixelEffectKind effect, int strength)

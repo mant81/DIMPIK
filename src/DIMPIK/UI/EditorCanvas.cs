@@ -56,7 +56,7 @@ public sealed partial class EditorCanvas : Control
         Size = new Size(Math.Max(1, (int)Math.Round(Document.CanvasSize.Width * Document.Zoom)), Math.Max(1, (int)Math.Round(Document.CanvasSize.Height * Document.Zoom)));
         Invalidate();
     }
-    private PointF ImagePoint(Point p) => new(Math.Clamp(p.X / Document.Zoom, 0, Document.CanvasSize.Width), Math.Clamp(p.Y / Document.Zoom, 0, Document.CanvasSize.Height));
+    private PointF ImagePoint(Point p) => new(Numeric.Clamp(p.X / Document.Zoom, 0, Document.CanvasSize.Width), Numeric.Clamp(p.Y / Document.Zoom, 0, Document.CanvasSize.Height));
     private PointF UnclippedCanvasPoint(Point p) => new(p.X / Document.Zoom, p.Y / Document.Zoom);
     private static PointF[] Handles(RectangleF b) => [new(b.Left, b.Top), new(b.Left + b.Width / 2, b.Top), new(b.Right, b.Top), new(b.Right, b.Top + b.Height / 2), new(b.Right, b.Bottom), new(b.Left + b.Width / 2, b.Bottom), new(b.Left, b.Bottom), new(b.Left, b.Top + b.Height / 2)];
     private int HitHandle(PointF p)
@@ -275,7 +275,7 @@ public sealed partial class EditorCanvas : Control
                 if (handle is 4 or 5 or 6) b = Math.Max(p.Y, t + 1);
                 next = RectangleF.FromLTRB(l, t, r, b);
             }
-            else next = new(Math.Clamp(original.X + p.X - start.X, 0, Math.Max(0, Document.CanvasSize.Width - original.Width)), Math.Clamp(original.Y + p.Y - start.Y, 0, Math.Max(0, Document.CanvasSize.Height - original.Height)), original.Width, original.Height);
+            else next = new(Numeric.Clamp(original.X + p.X - start.X, 0, Math.Max(0, Document.CanvasSize.Width - original.Width)), Numeric.Clamp(original.Y + p.Y - start.Y, 0, Math.Max(0, Document.CanvasSize.Height - original.Height)), original.Width, original.Height);
             if (next != a.Bounds)
             {
                 if (!checkpointed) { Document.Checkpoint(); checkpointed = true; }
@@ -284,7 +284,7 @@ public sealed partial class EditorCanvas : Control
                 {
                     float sx = next.Width / Math.Max(1, original.Width), sy = next.Height / Math.Max(1, original.Height);
                     float scale = handle is 3 or 7 ? sx : handle is 1 or 5 ? sy : Math.Min(sx, sy);
-                    a.FontSize = Math.Clamp(originalFontSize * scale, 8, 144);
+                    a.FontSize = Numeric.Clamp(originalFontSize * scale, 8, 144);
                 }
             }
         }
@@ -377,7 +377,7 @@ public sealed partial class EditorCanvas : Control
         numberEditor = new NumericUpDown
         {
             Minimum = 1, Maximum = 9999,
-            Value = int.TryParse(a.Text, out var number) ? Math.Clamp(number, 1, 9999) : 1,
+            Value = int.TryParse(a.Text, out var number) ? Numeric.Clamp(number, 1, 9999) : 1,
             Location = new Point(Math.Max(0, Math.Min((int)(a.Bounds.X * Document.Zoom), Width - 90)), (int)(a.Bounds.Y * Document.Zoom)),
             Width = Math.Min(90, Width), AccessibleName = "번호 수정"
         };
@@ -423,15 +423,15 @@ public sealed partial class EditorCanvas : Control
     public void NotifyEdit() { Document.Changed(); Invalidate(); Edited?.Invoke(this, EventArgs.Empty); }
     public void SetTextSize(float size)
     {
-        size = Math.Clamp(size, 8, 144);
+        size = Numeric.Clamp(size, 8, 144);
         TextSize = size;
         if (Selected is not { Kind: AnnotationKind.Text } text || Math.Abs(text.FontSize - size) < .01f) return;
         Document.Checkpoint();
         float scale = size / Math.Max(1, text.FontSize);
         var bounds = text.Bounds;
         text.Bounds = new RectangleF(bounds.X, bounds.Y,
-            Math.Clamp(bounds.Width * scale, 1, Math.Max(1, Document.CanvasSize.Width - bounds.X)),
-            Math.Clamp(bounds.Height * scale, 1, Math.Max(1, Document.CanvasSize.Height - bounds.Y)));
+            Numeric.Clamp(bounds.Width * scale, 1, Math.Max(1, Document.CanvasSize.Width - bounds.X)),
+            Numeric.Clamp(bounds.Height * scale, 1, Math.Max(1, Document.CanvasSize.Height - bounds.Y)));
         text.FontSize = size;
         NotifyEdit();
     }

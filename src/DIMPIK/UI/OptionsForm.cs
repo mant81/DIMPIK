@@ -68,7 +68,7 @@ public sealed class OptionsForm : Form
         layout.Controls.Add(folderRow);
         browse.Click += (_, _) =>
         {
-            using var dialog = new FolderBrowserDialog { Description = "캡처 원본을 자동 저장할 폴더", UseDescriptionForTitle = true };
+            using var dialog = new FolderBrowserDialog { Description = "캡처 원본을 자동 저장할 폴더" };
             if (Directory.Exists(folder.Text)) dialog.SelectedPath = folder.Text;
             if (dialog.ShowDialog(this) == DialogResult.OK) folder.Text = dialog.SelectedPath;
         };
@@ -138,7 +138,7 @@ public sealed class OptionsForm : Form
         {
             var area = Screen.FromControl(this).WorkingArea;
             Size = new Size(Math.Min(Width, area.Width - 24), Math.Min(Height, area.Height - 24));
-            Location = new Point(Math.Clamp(Left, area.Left, Math.Max(area.Left, area.Right - Width)), Math.Clamp(Top, area.Top, Math.Max(area.Top, area.Bottom - Height)));
+            Location = new Point(Numeric.Clamp(Left, area.Left, Math.Max(area.Left, area.Right - Width)), Numeric.Clamp(Top, area.Top, Math.Max(area.Top, area.Bottom - Height)));
             CheckHotkeys();
         };
         save.Click += (_, _) =>
@@ -149,7 +149,7 @@ public sealed class OptionsForm : Form
             {
                 try
                 {
-                    if (string.IsNullOrWhiteSpace(saveFolder) || !Path.IsPathFullyQualified(saveFolder))
+                    if (string.IsNullOrWhiteSpace(saveFolder) || !FileOperations.IsFullyQualified(saveFolder))
                         throw new ArgumentException("자동 저장 폴더의 전체 경로를 지정하세요.");
                     saveFolder = Path.GetFullPath(saveFolder);
                     Directory.CreateDirectory(saveFolder);

@@ -17,7 +17,7 @@ public sealed class HelpForm : Form
             var page = new TabPage(title) { Padding = new Padding(16), BackColor = Color.White };
             var content = new RichTextBox { Multiline = true, ReadOnly = true, BorderStyle = BorderStyle.None,
                 Dock = DockStyle.Fill, ScrollBars = RichTextBoxScrollBars.Vertical, BackColor = Color.White,
-                ForeColor = Color.FromArgb(51, 65, 85), DetectUrls = true, Text = body.ReplaceLineEndings(), AccessibleName = title };
+                ForeColor = Color.FromArgb(51, 65, 85), DetectUrls = true, Text = body.Replace("\r\n", "\n").Replace("\r", "\n").Replace("\n", Environment.NewLine), AccessibleName = title };
             content.LinkClicked += (_, e) =>
             {
                 if (Uri.TryCreate(e.LinkText, UriKind.Absolute, out var uri) &&

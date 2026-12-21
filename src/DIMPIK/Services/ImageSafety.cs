@@ -38,15 +38,15 @@ public static class ImageSafety
             CheckSize(source.Size);
             return new Bitmap(source);
         }
-        finally { System.Security.Cryptography.CryptographicOperations.ZeroMemory(bytes); }
+        finally { FileOperations.ZeroMemory(bytes); }
     }
 
     // Inspect dimensions before invoking GDI+, including compressed PNG/JPEG input.
     private static void CheckHeader(Stream stream)
     {
-        Span<byte> header = stackalloc byte[32];
-        int count = stream.ReadAtLeast(header, 26, false);
-        if (count < 26) throw new InvalidDataException("이미지 헤더가 손상되었습니다.");
+        var bytes = new byte[26];
+        FileOperations.ReadExactly(stream, bytes);
+        ReadOnlySpan<byte> header = bytes;
         if (header[..8].SequenceEqual(new byte[] { 137, 80, 78, 71, 13, 10, 26, 10 }) && header.Slice(12, 4).SequenceEqual("IHDR"u8))
         {
             CheckDimensions(System.Buffers.Binary.BinaryPrimitives.ReadUInt32BigEndian(header[16..]),

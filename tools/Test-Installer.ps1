@@ -31,11 +31,35 @@ public static class DimpikTrayCheck {
 }
 '@
 }
+if ((Get-Item -LiteralPath $Package).Length -gt 20000000) { throw 'Installer exceeds 20 MB.' }
+$editor = Join-Path $destination 'editor'
+$legacy = @('DIMPIK.dll', 'DIMPIK.runtimeconfig.json', 'DIMPIK.deps.json', 'coreclr.dll',
+    'System.Private.CoreLib.dll', 'hostfxr.dll', 'ko\System.Windows.Forms.resources.dll')
+$unrelated = Join-Path $editor 'keep-me.txt'
 try {
     foreach ($round in 1..2) {
-        $setup = Start-Process -FilePath $package -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART','/CURRENTUSER','/NOICONS',"/DIR=$destination","/LOG=$log" -WindowStyle Hidden -PassThru -Wait
+        if ($round -eq 2) {
+            # Simulate a prior self-contained editor at the same installation path.
+            New-Item -ItemType Directory -Force -Path "$editor\ko" | Out-Null
+            foreach ($name in $legacy) { [IO.File]::WriteAllText((Join-Path $editor $name), 'legacy') }
+            [IO.File]::WriteAllText($unrelated, 'keep')
+        }
+        $setup = Start-Process -FilePath $package -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART','/CURRENTUSER','/NOICONS',"/DIR=""$destination""","/LOG=""$log""" -WindowStyle Hidden -PassThru -Wait
         if ($setup.ExitCode -ne 0) { throw "Installer returned $($setup.ExitCode)" }
-        if (-not (Test-Path -LiteralPath "$destination\DIMPIK.exe") -or -not (Test-Path -LiteralPath "$destination\editor\DIMPIK.dll")) { throw 'Installed launcher/editor files are missing.' }
+        foreach ($name in 'DIMPIK.exe','editor\DIMPIK.exe','editor\DIMPIK.exe.config','editor\System.Text.Json.dll','editor\System.Memory.dll') {
+            if (-not (Test-Path -LiteralPath (Join-Path $destination $name))) { throw "Missing installed file: $name" }
+        }
+        foreach ($name in $legacy) {
+            if (Test-Path -LiteralPath (Join-Path $editor $name)) { throw "Legacy file left installed: $name" }
+        }
+        [xml]$config = Get-Content -LiteralPath "$editor\DIMPIK.exe.config" -Raw
+        if ($config.configuration.startup.supportedRuntime.sku -ne '.NETFramework,Version=v4.8.1') { throw 'Wrong editor runtime.' }
+        if ($round -eq 2) {
+            if ([IO.File]::ReadAllText($unrelated) -ne 'keep') { throw 'Unrelated file removed by update.' }
+            [IO.File]::Delete($unrelated)
+        }
+        $bytes = (Get-ChildItem -LiteralPath $destination -File -Recurse -Force | Measure-Object Length -Sum).Sum
+        if ($bytes -gt 20000000) { throw "Installation exceeds 20 MB ($bytes bytes)." }
         $license = Get-Content -LiteralPath "$destination\LICENSE.txt" -Raw -Encoding UTF8
         if (-not $license.Contains('MIT License') -or -not $license.Contains('AAStudio.kr')) { throw 'Installed license is missing the MIT license or publisher.' }
         if ([Diagnostics.FileVersionInfo]::GetVersionInfo("$destination\DIMPIK.exe").CompanyName -ne 'AAStudio.kr') { throw 'Launcher publisher is incorrect.' }
@@ -61,7 +85,7 @@ try {
             $env:DIMPIK_DATA_DIR = $previousData
             if ($tray -and -not $tray.HasExited) { $tray.Kill(); $tray.WaitForExit() }
         }
-        Write-Output "PASS: install round $round, separate EXE/DLL, optional startup registration, no PDB."
+        Write-Output "PASS: install round $round, $bytes bytes, .NET Framework 4.8.1, optional startup registration, no PDB."
     }
 } finally {
     if (Test-Path -LiteralPath "$destination\unins000.exe") {

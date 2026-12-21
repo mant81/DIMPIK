@@ -39,11 +39,11 @@ public sealed class CanvasRuler : Control
         int thickness = Vertical ? Width : Height;
         int imageLength = Vertical ? editor.Document.CanvasSize.Height : editor.Document.CanvasSize.Width;
         float desired = 65f * DeviceDpi / 96 / zoom;
-        float power = MathF.Pow(10, MathF.Floor(MathF.Log10(desired)));
+        float power = (float)Math.Pow(10, Math.Floor(Math.Log10(desired)));
         float major = new[] { 1f, 2f, 5f, 10f }.First(n => n * power >= desired) * power;
         float step = major / 5;
-        int first = Math.Max(0, (int)MathF.Ceiling(-origin / zoom / step));
-        int last = (int)MathF.Floor(Math.Min(imageLength, (length - origin) / zoom) / step);
+        int first = Math.Max(0, (int)Math.Ceiling(-origin / zoom / step));
+        int last = (int)Math.Floor(Math.Min(imageLength, (length - origin) / zoom) / step);
         using var pen = new Pen(Color.FromArgb(148, 163, 184));
         using var border = new Pen(Color.FromArgb(226, 232, 240));
         using var brush = new SolidBrush(ForeColor);

@@ -54,7 +54,7 @@ SignPath Foundation 신청은 아직 제출하지 않았으며, 프로젝트 승
 승인 전에는 SignPath가 이 프로젝트에 무료 서명이나 인증서를 제공한다고 표시하지 않습니다.
 승인된 경우 공식 요구 문구인 “Free code signing provided by SignPath.io, certificate by SignPath Foundation”과 확정된 팀 역할을 홈페이지·다운로드 페이지에도 반영합니다.
 
-서명 대상은 자체 빌드한 `DIMPIK.exe`(네이티브 런처), `editor/DIMPIK.exe`, `editor/DIMPIK.dll` 및 최종 설치 파일입니다. 제3자 DLL은 DIMPIK 인증서로 서명하지 않습니다.
+서명 대상은 자체 빌드한 `DIMPIK.exe`(네이티브 런처), `editor/DIMPIK.exe` 및 최종 설치 파일입니다. 제3자 DLL은 DIMPIK 인증서로 서명하지 않습니다.
 GitHub가 호스팅하는 Windows runner에서 소스로부터 빌드하고, GitHub Actions artifact를 SignPath에 제출하여 출처 검증을 받는 흐름을 사용합니다.
 앱 파일 서명 → 서명 검증 → 해당 파일로 설치 프로그램 빌드 → 설치 프로그램 서명 → 검증 순서로 구성해야 합니다. 기존 `build-installer.ps1`은 앱을 다시 빌드하므로 SignPath에서 받은 서명 파일에 그대로 실행하면 안 됩니다.
 각 서명 요청에는 지정된 승인자의 승인이 필요합니다. 서명 및 타임스탬프 검증에 실패한 파일은 서명된 배포본으로 게시하지 않습니다.

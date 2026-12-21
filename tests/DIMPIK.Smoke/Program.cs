@@ -160,6 +160,97 @@ internal static class Program
         }
         finally { if (Directory.Exists(folder)) Directory.Delete(folder, true); }
     }
+    private static Button[] CheckTitleButtons(MainForm form)
+    {
+        var maximize = Descendants(form).OfType<Button>().Single(b => b.AccessibleName == "최대화 / 복원");
+        var title = maximize.Parent!;
+        var buttons = title.Controls.OfType<Button>().OrderBy(b => b.Left).ToArray();
+        Check(buttons.Select(b => b.AccessibleName).SequenceEqual(new[] { "최소화", "최대화 / 복원", "닫기" }), "Caption button order");
+        Check(title.Top == 0 && title.Left == 0 && title.Width == form.ClientSize.Width, "Title spans actual client width");
+        int right = title.ClientSize.Width;
+        foreach (var button in Enumerable.Reverse(buttons))
+        {
+            Check(button.Visible && button.Enabled && button.Right == right && button.Width > 0 &&
+                  button.Top == 0 && button.Height == title.Height && title.ClientRectangle.Contains(button.Bounds),
+                  $"Caption button hidden or displaced: {button.AccessibleName} {button.Bounds}, bar {title.Bounds}");
+            foreach (var point in new[] { new Point(button.Left + button.Width / 2, button.Height / 2), new Point(button.Right - 1, 0) })
+            {
+                Check(title.GetChildAtPoint(point) == button && form.GetChildAtPoint(title.Location + (Size)point) == title,
+                    $"Caption hit target obstructed: {button.AccessibleName}");
+            }
+            right = button.Left;
+        }
+        return buttons;
+    }
+
+    private static void TestWindowLayout()
+    {
+        using var form = new MainForm();
+        form.Show(); Application.DoEvents();
+        foreach (var screen in Screen.AllScreens)
+        {
+            var area = screen.WorkingArea;
+            form.MinimumSize = Size.Empty;
+            form.Bounds = new Rectangle(area.X + area.Width / 8, area.Y + area.Height / 8, area.Width * 3 / 4, area.Height * 3 / 4);
+            Application.DoEvents();
+            var buttons = CheckTitleButtons(form);
+            buttons[1].PerformClick(); Application.DoEvents();
+            Check(form.WindowState == FormWindowState.Maximized && form.Bounds == area,
+                $"Maximized bounds {form.Bounds} must match {screen.DeviceName} work area {area}");
+            CheckTitleButtons(form);
+            typeof(MainForm).GetMethod("AddDocument", Private)!.Invoke(form, [Sample(400, 300)]);
+            Application.DoEvents();
+            typeof(MainForm).GetMethod("CloseTab", Private)!.Invoke(form, [0, false]);
+            Application.DoEvents();
+            Check(form.Bounds == area, "Closing the last tab must not change maximized bounds");
+            CheckTitleButtons(form);
+            buttons[1].PerformClick(); Application.DoEvents();
+            Check(form.WindowState == FormWindowState.Normal && area.Contains(form.Bounds), "Restore stays inside work area");
+            buttons[0].PerformClick(); Application.DoEvents();
+            Check(form.WindowState == FormWindowState.Minimized, "Minimize is functional");
+            form.WindowState = FormWindowState.Normal; Application.DoEvents();
+            CheckTitleButtons(form);
+            buttons[2].PerformClick(); Application.DoEvents();
+            Check(!form.Visible && !form.IsDisposed, "Close hides the standalone editor in the tray");
+            typeof(MainForm).GetMethod("Restore", Private)!.Invoke(form, null);
+            Application.DoEvents();
+            CheckTitleButtons(form);
+            Console.WriteLine($"PASS: {screen.DeviceName} work area {area}, DPI {form.DeviceDpi}, caption actions and last-tab close.");
+        }
+        typeof(MainForm).GetField("exiting", Private)!.SetValue(form, true);
+        form.Close();
+    }
+
+    private static void TestWelcomeAfterClose(MainForm form)
+    {
+        var home = (Panel)typeof(MainForm).GetField("homePanel", Private)!.GetValue(form)!;
+        var add = typeof(MainForm).GetMethod("AddDocument", Private)!;
+        var close = typeof(MainForm).GetMethod("CloseTab", Private)!;
+        var originalSize = form.Size;
+        for (int pass = 0; pass < 3; pass++)
+        {
+            add.Invoke(form, [Sample(400, 300)]);
+            Application.DoEvents();
+            Check(!home.Visible, "The welcome panel is hidden while editing");
+            // Return at the same size, then resize while hidden and restore the original size.
+            if (pass == 1) form.Size = new Size(1600, 900);
+            if (pass == 2) form.Size = originalSize;
+            close.Invoke(form, [0, false]);
+            Application.DoEvents();
+
+            CheckTitleButtons(form);
+            Check(home.Visible && home.Bounds == home.Parent!.ClientRectangle, "Closing the last tab restores the full workspace");
+            var labels = home.Controls.OfType<Label>().OrderBy(label => label.Top).ToArray();
+            var buttons = home.Controls.OfType<Button>().OrderBy(button => button.Left).ToArray();
+            Check(labels.Length == 2 && buttons.Length == 3, "Welcome text and all three actions are present");
+            Check(home.Controls.Cast<Control>().All(c => c.Visible && home.ClientRectangle.Contains(c.Bounds)), "Welcome content is visible and unclipped");
+            Check(labels.All(label => Math.Abs(label.Left + label.Right - home.ClientSize.Width) <= 1), "Welcome text stays centered");
+            Check(Math.Abs(buttons[0].Left + buttons[2].Right - home.ClientSize.Width) <= 1 &&
+                  Math.Abs(labels[0].Top + buttons[0].Bottom - home.ClientSize.Height) <= 1,
+                  $"Welcome group stays centered after closing the last tab at {home.DeviceDpi} DPI");
+        }
+    }
+
     private static void TestGalleryClose()
     {
         string? previous = Environment.GetEnvironmentVariable("DIMPIK_DATA_DIR");
@@ -348,7 +439,17 @@ internal static class Program
     }
     private static void Run(string[] args)
     {
-        ApplicationConfiguration.Initialize();
+        Application.EnableVisualStyles();
+        Application.SetCompatibleTextRenderingDefault(false);
+        if (args.Contains("--window-layout-test")) { TestWindowLayout(); return; }
+        if (args.Contains("--welcome-layout-test"))
+        {
+            using var window = new MainForm();
+            window.Show(); Application.DoEvents();
+            TestWelcomeAfterClose(window);
+            Console.WriteLine($"PASS: welcome layout after closing the last tab at {window.DeviceDpi} DPI.");
+            return;
+        }
         if (args.Contains("--gallery-close-test")) { TestGalleryClose(); return; }
         if (args.Contains("--contextual-toolbar-test")) { TestMockupUi(); return; }
         if (args.Contains("--icon-test")) { TestIconFrames(); return; }
@@ -401,7 +502,7 @@ internal static class Program
                     string helpOutput = Path.Combine(Environment.CurrentDirectory, "docs", "screenshots");
                     var pages = help.Controls.OfType<TabControl>().Single();
                     var license = pages.TabPages[0].Controls.OfType<TextBoxBase>().Single().Text;
-                    Check(license.Contains("MIT License") && license.Contains("Copyright (c) 2026 AAStudio.kr") && license.ReplaceLineEndings("\n") == LicenseInfo.Terms.ReplaceLineEndings("\n"), "Help displays shared MIT license and copyright");
+                    Check(license.Contains("MIT License") && license.Contains("Copyright (c) 2026 AAStudio.kr") && license.Replace("\r\n", "\n").Replace("\r", "\n") == LicenseInfo.Terms.Replace("\r\n", "\n").Replace("\r", "\n"), "Help displays shared MIT license and copyright");
                     foreach (TabPage page in pages.TabPages)
                     {
                         pages.SelectedTab = page; Application.DoEvents();
@@ -411,6 +512,7 @@ internal static class Program
                 }
                 TestHotkeyAvailability();
                 TestSelectionOverlay();
+                TestWelcomeAfterClose(form);
                 var add = typeof(MainForm).GetMethod("AddDocument", Private)!;
                 for (int i = 0; i < 3; i++) add.Invoke(form, [Sample(1048, 563)]);
                 Application.DoEvents();
@@ -877,7 +979,7 @@ internal static class Program
                 foreach (bool region in new[] { true, false })
                 {
                     var task = (Task)typeof(MainForm).GetMethod("CaptureAsync", Private)!.Invoke(form, [region])!;
-                    Check(task.IsCompletedSuccessfully && !(bool)typeof(MainForm).GetField("capturing", Private)!.GetValue(form)!, "All capture entry points blocked by settings");
+                    Check(task.Status == TaskStatus.RanToCompletion && !(bool)typeof(MainForm).GetField("capturing", Private)!.GetValue(form)!, "All capture entry points blocked by settings");
                     var message = Message.Create(form.Handle, 0x0312, new IntPtr(region ? 1 : 2), IntPtr.Zero);
                     typeof(MainForm).GetMethod("WndProc", Private)!.Invoke(form, [message]);
                     Check(!(bool)typeof(MainForm).GetField("capturing", Private)!.GetValue(form)!, "Global hotkey ignored during settings");

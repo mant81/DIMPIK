@@ -44,14 +44,26 @@ try {
     & "$PSScriptRoot\build-exe.cmd"
     if ($LASTEXITCODE -ne 0) { throw 'Editor publish failed.' }
     if ($CertificateThumbprint) {
-        foreach ($file in @('release\app\DIMPIK.exe', 'release\app\editor\DIMPIK.exe', 'release\app\editor\DIMPIK.dll')) {
+        foreach ($file in @('release\app\DIMPIK.exe', 'release\app\editor\DIMPIK.exe')) {
             Sign-ReleaseFile (Join-Path $PSScriptRoot $file)
         }
     }
+    # A new dependency must never be deleted by the post-install migration.
+    $editor = Join-Path $PSScriptRoot 'release\app\editor'
+    $legacy = Get-Content -LiteralPath 'installer\LegacyRuntime.iss' -Raw
+    foreach ($match in [regex]::Matches($legacy, "RemoveLegacyFile\('([^']+)'\)")) {
+        $relative = $match.Groups[1].Value
+        if (Test-Path -LiteralPath (Join-Path $editor $relative)) { throw "Cleanup would remove a current dependency: $relative" }
+    }
+    $payloadBytes = (Get-ChildItem -LiteralPath $editor -File -Recurse | Measure-Object Length -Sum).Sum
+    $payloadBytes += (Get-Item -LiteralPath 'release\app\DIMPIK.exe').Length + (Get-Item -LiteralPath 'LICENSE.txt').Length
+    if ($payloadBytes -gt 20000000) { throw "App payload exceeds 20 MB ($payloadBytes bytes)." }
     & $Compiler /Q installer/DIMPIK.iss
     if ($LASTEXITCODE -ne 0) { throw 'Installer compilation failed.' }
-    if ($CertificateThumbprint) {
-        $projectVersion = [string]([xml](Get-Content (Join-Path $PSScriptRoot 'src/DIMPIK/DIMPIK.csproj') -Raw)).Project.PropertyGroup.Version
-        Sign-ReleaseFile (Join-Path $PSScriptRoot "release\setup\dimpik_inst_x64_$projectVersion.exe")
-    }
+    $projectVersion = [string]([xml](Get-Content (Join-Path $PSScriptRoot 'src/DIMPIK/DIMPIK.csproj') -Raw)).Project.PropertyGroup.Version
+    $installer = Join-Path $PSScriptRoot "release\setup\dimpik_inst_x64_$projectVersion.exe"
+    if ($CertificateThumbprint) { Sign-ReleaseFile $installer }
+    $downloadBytes = (Get-Item -LiteralPath $installer).Length
+    if ($downloadBytes -gt 20000000) { throw "Installer exceeds 20 MB ($downloadBytes bytes)." }
+    Write-Output "Setup: $downloadBytes bytes. App payload before installation: $payloadBytes bytes."
 } finally { Pop-Location }

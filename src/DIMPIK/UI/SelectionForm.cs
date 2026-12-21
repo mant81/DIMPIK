@@ -28,7 +28,7 @@ public sealed class SelectionForm : Form
         Shown += (_, _) => { Activate(); Focus(); };
         pointer = Clamp(PointToClient(System.Windows.Forms.Cursor.Position));
     }
-    private Point Clamp(Point p) => new(Math.Clamp(p.X, 0, desktop.Width), Math.Clamp(p.Y, 0, desktop.Height));
+    private Point Clamp(Point p) => new(Numeric.Clamp(p.X, 0, desktop.Width), Numeric.Clamp(p.Y, 0, desktop.Height));
     private void UpdateSelection()
     {
         var end = pointer;
@@ -116,7 +116,7 @@ public sealed class SelectionForm : Form
         int x = pointer.X + 24, y = pointer.Y + 24;
         if (x + width > available.Right) x = pointer.X - width - 24;
         if (y + height > available.Bottom) y = pointer.Y - height - 24;
-        x = Math.Clamp(x, available.Left, available.Right - width); y = Math.Clamp(y, available.Top, available.Bottom - height);
+        x = Numeric.Clamp(x, available.Left, available.Right - width); y = Numeric.Clamp(y, available.Top, available.Bottom - height);
         if (dragging && selection.Width > 0 && selection.Height > 0)
         {
             var candidates = new[]
@@ -125,7 +125,7 @@ public sealed class SelectionForm : Form
                 new Point(pointer.X + 24, pointer.Y - height - 24), new Point(pointer.X - width - 24, pointer.Y - height - 24),
                 new Point(selection.Right + 12, pointer.Y), new Point(selection.Left - width - 12, pointer.Y),
                 new Point(pointer.X, selection.Bottom + 12), new Point(pointer.X, selection.Top - height - 12)
-            }.Select(p => new Point(Math.Clamp(p.X, available.Left, available.Right - width), Math.Clamp(p.Y, available.Top, available.Bottom - height)));
+            }.Select(p => new Point(Numeric.Clamp(p.X, available.Left, available.Right - width), Numeric.Clamp(p.Y, available.Top, available.Bottom - height)));
             var best = candidates.OrderBy(p =>
             {
                 var overlap = Rectangle.Intersect(selection, new Rectangle(p, new Size(width, height)));
@@ -146,7 +146,7 @@ public sealed class SelectionForm : Form
         const int cells = 17;
         int cell = Math.Max(3, (int)(4 * scale));
         int preview = cells * cell, px = x + pad, py = y + (int)(66 * scale);
-        int sx = Math.Clamp(pointer.X, 0, desktop.Width - 1), sy = Math.Clamp(pointer.Y, 0, desktop.Height - 1);
+        int sx = Numeric.Clamp(pointer.X, 0, desktop.Width - 1), sy = Numeric.Clamp(pointer.Y, 0, desktop.Height - 1);
         var state = g.Save();
         g.SetClip(new Rectangle(px, py, preview, preview));
         g.FillRectangle(Brushes.Black, px, py, preview, preview);
