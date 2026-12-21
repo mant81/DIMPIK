@@ -56,6 +56,7 @@ try {
         if (Test-Path -LiteralPath (Join-Path $editor $relative)) { throw "Cleanup would remove a current dependency: $relative" }
     }
     $payloadBytes = (Get-ChildItem -LiteralPath $editor -File -Recurse | Measure-Object Length -Sum).Sum
+    $payloadBytes += (Get-ChildItem -LiteralPath 'release\app\langs' -Filter '*.ini' -File | Measure-Object Length -Sum).Sum
     $payloadBytes += (Get-Item -LiteralPath 'release\app\DIMPIK.exe').Length + (Get-Item -LiteralPath 'LICENSE.txt').Length
     if ($payloadBytes -gt 20000000) { throw "App payload exceeds 20 MB ($payloadBytes bytes)." }
     & $Compiler /Q installer/DIMPIK.iss

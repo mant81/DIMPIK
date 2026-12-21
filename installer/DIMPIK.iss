@@ -8,17 +8,18 @@
 #endif
 [Setup]
 AppId={#InstallId}
-AppName=딤픽
+AppName={cm:Product}
 AppVersion={#AppVersion}
-UninstallDisplayName=딤픽 v{#AppVersion}
+UninstallDisplayName={cm:Product} v{#AppVersion}
 VersionInfoVersion={#AppVersion}
 VersionInfoProductVersion={#AppVersion}
 AppPublisher=AAStudio.kr
-LicenseFile=..\LICENSE.txt
+ShowLanguageDialog=yes
 DefaultDirName={commonpf}\DIMPIK
 UsePreviousAppDir=yes
 DirExistsWarning=no
-DefaultGroupName=딤픽
+DefaultGroupName={cm:Product}
+UsePreviousGroup=no
 #ifdef InstallSmoke
 PrivilegesRequired=lowest
 #else
@@ -44,12 +45,12 @@ CloseApplications=yes
 RestartApplications=no
 
 [Languages]
-Name: "korean"; MessagesFile: "compiler:Languages\Korean.isl"
-Name: "english"; MessagesFile: "compiler:Default.isl"
+Name: "korean"; MessagesFile: "compiler:Languages\Korean.isl"; LicenseFile: "..\LICENSE.txt"
+Name: "english"; MessagesFile: "compiler:Default.isl"; LicenseFile: "..\langs\LICENSE.en.txt"
 
 [Tasks]
-Name: "desktopicon"; Description: "바탕 화면 바로가기 만들기"; Flags: unchecked
-Name: "startup"; Description: "Windows 로그인 시 자동 실행 (트레이 대기)"
+Name: "desktopicon"; Description: "{cm:DesktopShortcut}"; Flags: unchecked
+Name: "startup"; Description: "{cm:StartAtLogin}"
 
 [Messages]
 korean.WizardLicense=MIT 오픈소스 라이선스
@@ -60,22 +61,45 @@ english.LicenseLabel=Free for individuals, businesses and public institutions.
 english.LicenseLabel3=Publisher: AAStudio.kr. Please read and accept the MIT License below.
 
 [CustomMessages]
+korean.Product=딤픽
+english.Product=DIMPIK
+korean.DesktopShortcut=바탕 화면 바로가기 만들기
+english.DesktopShortcut=Create a desktop shortcut
+korean.StartAtLogin=Windows 로그인 시 자동 실행 (트레이 대기)
+english.StartAtLogin=Start DIMPIK in the system tray when I sign in to Windows
+korean.StartFailed=자동 실행 등록 프로그램을 시작하지 못했습니다.
+english.StartFailed=Could not run the startup registration tool.
+korean.StartDisabled=Windows 설정 → 앱 → 시작 프로그램에서 DIMPIK를 켜 주세요.
+english.StartDisabled=Enable DIMPIK in Windows Settings > Apps > Startup.
+korean.StartRetry=로그인 자동 실행 등록에 실패했습니다. 딤픽 설정 → 일반에서 다시 시도하세요.
+english.StartRetry=Could not enable startup. Try again in DIMPIK Settings > General.
 korean.FrameworkRequired=딤픽을 실행하려면 .NET Framework 4.8.1이 필요합니다. Windows 업데이트 또는 Microsoft에서 설치한 뒤 다시 시도하세요.
 english.FrameworkRequired=DIMPIK requires .NET Framework 4.8.1. Install it from Windows Update or Microsoft and try again.
 
 [Files]
+Source: "..\release\app\langs\*.ini"; DestDir: "{app}\langs"; Flags: ignoreversion
 Source: "..\LICENSE.txt"; DestDir: "{app}"; Flags: ignoreversion
 Source: "..\release\app\DIMPIK.exe"; DestDir: "{app}"; Flags: ignoreversion
 Source: "..\release\app\editor\*"; DestDir: "{app}\editor"; Excludes: "*.pdb"; Flags: ignoreversion recursesubdirs createallsubdirs
 
+[INI]
+Filename: "{app}\language.ini"; Section: "UI"; Key: "Language"; String: "{language}"; Flags: uninsdeleteentry uninsdeletesectionifempty
+Filename: "{app}\language.ini"; Section: "UI"; Key: "LanguageInstallId"; String: "{code:LanguageInstallId}"; Flags: uninsdeleteentry uninsdeletesectionifempty
+
 [Icons]
-Name: "{group}\딤픽"; Filename: "{app}\DIMPIK.exe"
-Name: "{autodesktop}\딤픽"; Filename: "{app}\DIMPIK.exe"; Tasks: desktopicon
+Name: "{group}\{cm:Product}"; Filename: "{app}\DIMPIK.exe"
+Name: "{autodesktop}\{cm:Product}"; Filename: "{app}\DIMPIK.exe"; Tasks: desktopicon
 
 [Run]
 Filename: "{app}\DIMPIK.exe"; Parameters: "--background"; Flags: nowait runasoriginaluser skipifsilent
 
 [Code]
+function LanguageInstallId(Param: String): String;
+begin
+  { A new setup choice supersedes language overrides saved before this install. }
+  Result := IntToStr(1 + Random(2147483646));
+end;
+
 function InitializeSetup(): Boolean;
 var
   FrameworkRelease: Cardinal;
@@ -126,11 +150,11 @@ begin
     '--enable-startup',
 #endif
     ExpandConstant('{app}'), SW_HIDE, ewWaitUntilTerminated, ResultCode) then
-    Warning := '자동 실행 등록 프로그램을 시작하지 못했습니다.'
+    Warning := CustomMessage('StartFailed')
   else if ResultCode = 10001 then
-    Warning := 'Windows 설정 → 앱 → 시작 프로그램에서 DIMPIK를 켜 주세요.'
+    Warning := CustomMessage('StartDisabled')
   else if ResultCode <> 0 then
-    Warning := '로그인 자동 실행 등록에 실패했습니다. 딤픽 설정 → 일반에서 다시 시도하세요.'
+    Warning := CustomMessage('StartRetry')
   else begin
     Log('DIMPIK startup registration verified');
     Exit;

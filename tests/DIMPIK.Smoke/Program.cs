@@ -43,7 +43,9 @@ internal static class Program
                 "File menu ends with close, close all captures and exit");
             var controls = Descendants(form).ToArray();
             var settings = menu.Items.OfType<ToolStripButton>().Single(x => x.AccessibleName == "설정");
-            Check(settings.Alignment == ToolStripItemAlignment.Right && menu.Width - settings.Bounds.Right <= 3, "Settings reaches the right edge");
+            var help = menu.Items.OfType<ToolStripButton>().Single(x => x.AccessibleName == "도움말");
+            Check(settings.Bounds.Right == help.Bounds.Left && menu.Width - help.Bounds.Right <= 3 &&
+                help.Image != null && help.Size == settings.Size, "Settings precedes the help icon at the right edge");
             var palette = controls.OfType<ColorSwatch>().Where(x => x.AccessibleName?.StartsWith("색상 #") == true).ToArray();
             Check(palette.Length == 12 && palette.Select(x => x.Top).Distinct().Count() == 2, "Palette stays in two rows");
             var picker = controls.OfType<ChromeButton>().Single(x => x.AccessibleName == "사용자 지정 색상");
@@ -442,6 +444,7 @@ internal static class Program
         Application.EnableVisualStyles();
         Application.SetCompatibleTextRenderingDefault(false);
         if (args.Contains("--window-layout-test")) { TestWindowLayout(); return; }
+        if (args.Contains("--language-test")) { TestLiveLanguage(); return; }
         if (args.Contains("--welcome-layout-test"))
         {
             using var window = new MainForm();
@@ -965,6 +968,71 @@ internal static class Program
     {
         foreach (Control child in parent.Controls) { yield return child; foreach (var descendant in Descendants(child)) yield return descendant; }
     }
+    private static void TestLiveLanguage()
+    {
+        string folder = Path.Combine(Path.GetTempPath(), "DIMPIK-lang-" + Guid.NewGuid().ToString("N"));
+        Environment.SetEnvironmentVariable("DIMPIK_DATA_DIR", folder);
+        using var probe = new Form();
+        using var service = new GlobalHotkeyService(probe.Handle);
+        var keys = Enumerable.Range(13, 12).Select(n => Keys.Control | Keys.Alt | Keys.Shift | (Keys.F1 + n - 1))
+            .Where(key => service.CheckAvailability(key).Available).Take(2).ToArray();
+        SettingsService.Save(new AppSettings { Language = 1, RegionHotkey = keys[0], FullscreenHotkey = keys[1] });
+        using var form = new MainForm();
+        form.Show(); Application.DoEvents();
+        var add = typeof(MainForm).GetMethod("AddDocument", Private)!;
+        add.Invoke(form, [Sample(640, 360)]);
+        add.Invoke(form, [Sample(800, 450)]);
+        var tabs = (TabControl)typeof(MainForm).GetField("tabs", Private)!.GetValue(form)!;
+        var page = tabs.SelectedTab!;
+        var editor = Descendants(page).OfType<EditorCanvas>().Single();
+        var doc = editor.Document;
+        doc.Checkpoint();
+        doc.Annotations.Add(new Annotation { Kind = AnnotationKind.Text, Text = "저장", Bounds = new(20, 30, 100, 80) });
+        doc.Zoom = 1.5f;
+        foreach (bool save in new[] { false, true })
+        {
+            Exception? failure = null;
+            using var timer = new System.Windows.Forms.Timer { Interval = 100 };
+            timer.Tick += (_, _) =>
+            {
+                timer.Stop();
+                var options = form.OwnedForms.OfType<OptionsForm>().Single();
+                try
+                {
+                    var controls = Descendants(options).ToArray();
+                    var pages = controls.OfType<TabControl>().Single();
+                    pages.SelectedIndex = 3;
+                    var language = controls.OfType<ComboBox>().Single(c => c.AccessibleName == "언어");
+                    language.SelectedIndex = 2;
+                    Application.DoEvents();
+                    Check(options.Text == "DIMPIK Settings" && pages.SelectedTab!.Text == "General" && language.Text == "English", "Settings preview");
+                    Check(form.MainMenuStrip!.Items[0].Text == "File" && form.Text.StartsWith("DIMPIK"), "Editor preview");
+                    Check(controls.OfType<ChromeButton>().Any(c => c.Text == "Save") &&
+                        Descendants(form).OfType<ChromeButton>().Any(c => c.Text == "Shape"), "Toolbar and settings labels");
+                    language.SelectedIndex = 1;
+                    Check(options.Text == "DIMPIK 설정" && form.MainMenuStrip.Items[0].Text == "파일" &&
+                        controls.OfType<ChromeButton>().Any(c => c.Text == "변경 저장"), "Reverse preview");
+                    language.SelectedIndex = 2;
+                    if (save)
+                    {
+                        var button = controls.OfType<ChromeButton>().Single(c => c.AccessibleName == "Save");
+                        button.PerformClick();
+                        Check(options.DialogResult == DialogResult.OK, "Save failed: " + string.Join(" / ", controls.OfType<Label>().Select(c => c.Text)));
+                    }
+                }
+                catch (Exception ex) { failure = ex; }
+                finally { if (options.Visible) options.Close(); }
+            };
+            timer.Start();
+            typeof(MainForm).GetMethod("Configure", Private)!.Invoke(form, null);
+            if (failure != null) throw failure;
+            Check(form.MainMenuStrip!.Items[0].Text == (save ? "File" : "파일") && SettingsService.Load().Language == (save ? 2 : 1), $"Save={save}, menu={form.MainMenuStrip!.Items[0].Text}, saved={SettingsService.Load().Language}");
+            Check(tabs.TabCount == 2 && tabs.SelectedTab == page && editor.Document == doc && doc.CanUndo &&
+                doc.Zoom == 1.5f && doc.Annotations.Single().Text == "저장", "Preserve tabs, undo, zoom and annotation text");
+        }
+        Console.WriteLine("PASS: live language preview, cancel, save and document state.");
+    }
+
     private static void TestCaptureBlockedBySettings(MainForm form)
     {
         Exception? failure = null;

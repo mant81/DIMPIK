@@ -4,6 +4,9 @@ namespace DIMPIK.Services;
 
 public sealed class AppSettings
 {
+    // Shared with the native tray: 0 = installation language, 1 = Korean, 2 = English.
+    public int Language { get; set; }
+    public int LanguageInstallId { get; set; }
     public Keys RegionHotkey { get; set; } = Keys.PrintScreen;
     public Keys FullscreenHotkey { get; set; } = Keys.Control | Keys.Shift | Keys.D1;
     public bool AutoCopy { get; set; } = true;
@@ -13,7 +16,6 @@ public sealed class AppSettings
     public bool ShowGrid { get; set; } = true;
     public bool ShowStatusBar { get; set; } = true;
     public bool ShowToolbar { get; set; } = true;
-    public string ToolbarPosition { get; set; } = "Top";
     public bool AutoSave { get; set; }
     public static string DefaultAutoSaveFolder => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyPictures), "DIMPIK");
     public string AutoSaveFolder { get; set; } = DefaultAutoSaveFolder;
@@ -35,13 +37,16 @@ public static class SettingsService
         try
         {
             using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read);
-            if (stream.Length > 1024 * 1024) throw new InvalidDataException("설정 파일이 1MiB 제한을 초과합니다.");
-            return JsonSerializer.Deserialize<AppSettings>(stream) ?? new();
+            if (stream.Length > 1024 * 1024) throw new InvalidDataException(UiText.SettingsExceed1MiB);
+            var settings = JsonSerializer.Deserialize<AppSettings>(stream) ?? new();
+            if (settings.LanguageInstallId != UiText.LanguageInstallId) settings.Language = 0;
+            return settings;
         }
         catch (JsonException) { File.Copy(path, path + $".invalid-{DateTime.Now:yyyyMMddHHmmssfff}", false); return new(); }
     }
     public static void Save(AppSettings settings)
     {
+        settings.LanguageInstallId = UiText.LanguageInstallId;
         Directory.CreateDirectory(Folder);
         var path = Path.Combine(Folder, "settings.json");
         if (File.Exists(path)) File.Copy(path, path + ".bak", true);
@@ -78,7 +83,7 @@ public static class SettingsService
                 if (!File.Exists(source)) continue;
                 long limit = name == "settings.json" ? 1024 * 1024 : 129L * 1024 * 1024;
                 var info = new FileInfo(source);
-                if (info.Length > limit) throw new InvalidDataException($"이전 {name} 파일이 {limit / (1024 * 1024)}MiB 제한을 초과합니다.");
+                if (info.Length > limit) throw new InvalidDataException(UiText.Format(UiText.LegacyFileTooLarge, name, limit / (1024 * 1024)));
                 File.Copy(source, destination, false);
                 break;
             }

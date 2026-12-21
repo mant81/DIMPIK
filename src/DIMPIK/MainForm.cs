@@ -16,14 +16,14 @@ public sealed class MainForm : Form
     private string? measuredSizeSavePath;
     private long measuredPngBytes;
     private readonly ClipboardService clipboard = new();
-    private readonly CaptureGallery gallery = new() { Visible = false };
-    private readonly RegionClipboardPanel regionClipboard = new();
+    private readonly CaptureGallery gallery;
+    private readonly RegionClipboardPanel regionClipboard;
+    private readonly Action<int> changeLanguage;
     private readonly NotifyIcon tray;
     private readonly GlobalHotkeyService hotkeys;
     private readonly AppSettings settings;
     private Label? selectedLabel;
     private readonly WelcomePanel homePanel;
-    private Panel? ribbonPanel;
     private Action? relayout;
     private Action? syncProperties;
     private readonly List<(Button Button, AnnotationKind? Kind)> ribbonToolButtons = [];
@@ -70,46 +70,50 @@ public sealed class MainForm : Form
     {
         captureOnlyStartup = managedTray && startupAction is "--capture-region" or "--capture-full";
         deferCaptureStartup = captureOnlyStartup;
+        settings = SettingsService.Load();
+        UiText.Initialize(settings.Language);
+        gallery = new CaptureGallery { Visible = false };
+        regionClipboard = new RegionClipboardPanel();
         Icon = AppIcon.Load();
         Disposed += (_, _) => Icon?.Dispose();
         var version = typeof(MainForm).Assembly.GetName().Version;
-        Text = version != null ? $"딤픽 v{version.ToString(3)}" : "딤픽";
+        Text = version != null ? UiText.Format(UiText.VersionTitle, version.ToString(3)) : UiText.DIMPIK;
         Width = 1400; Height = 820; MinimumSize = new Size(900, 500); StartPosition = FormStartPosition.CenterScreen;
         AutoScaleDimensions = new SizeF(96, 96);
         AutoScaleMode = AutoScaleMode.Dpi; Font = new Font("Segoe UI", 9.5f); BackColor = Color.FromArgb(245, 247, 250);
-        settings = SettingsService.Load();
         var header = new Panel { Dock = DockStyle.None, Height = ScaleUi(136), BackColor = Color.FromArgb(237, 243, 252), Padding = Padding.Empty };
-        var toolbarCard = new Panel { AccessibleName = "주 도구 모음", BackColor = Color.FromArgb(246, 248, 255) };
+        var toolbarCard = new Panel { AccessibleName = UiText.MainToolbar, BackColor = Color.FromArgb(246, 248, 255) };
         var headerActions = new BufferedFlowLayoutPanel { Dock = DockStyle.None, FlowDirection = FlowDirection.LeftToRight, WrapContents = false, AutoScroll = false, Padding = Padding.Empty, Margin = Padding.Empty, BackColor = Color.FromArgb(252, 253, 255) };
         header.Controls.Add(toolbarCard); toolbarCard.Controls.Add(headerActions);
-        var menuBar = new MenuStrip { Dock = DockStyle.None, AutoSize = false, Height = ScaleUi(32), Padding = new Padding(ScaleUi(24), ScaleUi(2), 0, ScaleUi(2)), ImageScalingSize = new Size(ScaleUi(20), ScaleUi(20)), BackColor = Color.FromArgb(237, 243, 252), Font = new Font("맑은 고딕", 11, FontStyle.Regular), Renderer = new EditorMenuRenderer(), AccessibleName = "주 메뉴" };
+        var menuBar = new MenuStrip { Dock = DockStyle.None, AutoSize = false, Height = ScaleUi(32), Padding = new Padding(ScaleUi(24), ScaleUi(2), 0, ScaleUi(2)), ImageScalingSize = new Size(ScaleUi(20), ScaleUi(20)), BackColor = Color.FromArgb(237, 243, 252), Font = new Font(UiText.SegoeUI, 11, FontStyle.Regular), Renderer = new EditorMenuRenderer(), AccessibleName = UiText.MainMenu };
         header.Controls.Add(menuBar); MainMenuStrip = menuBar;
-        void SaveViewSettings() { try { SettingsService.Save(settings); } catch (Exception error) { status.Text = "보기 설정 저장 실패: " + error.Message; } relayout?.Invoke(); }
-        var fileMenu = new ToolStripMenuItem("파일");
+        void SaveViewSettings() { try { SettingsService.Save(settings); } catch (Exception error) { status.Text = UiText.CouldNotSaveViewSettings + error.Message; } relayout?.Invoke(); }
+        var fileMenu = new ToolStripMenuItem(UiText.File);
         fileMenu.Margin = new Padding(0, 0, 10, 0);
-        var fileOpen = new ToolStripMenuItem("열기...", null, (_, _) => OpenImage()) { ShortcutKeys = Keys.Control | Keys.O };
-        var fileSave = new ToolStripMenuItem("저장", null, (_, _) => Save()) { ShortcutKeyDisplayString = "Ctrl+S" };
-        var filePrint = new ToolStripMenuItem("인쇄", null, (_, _) => PrintImage());
-        var fileProperties = new ToolStripMenuItem("이미지 속성", null, (_, _) => ShowImageProperties());
-        var fileHelp = new ToolStripMenuItem("도움말", null, (_, _) => { using var dialog = new HelpForm(); dialog.ShowDialog(this); });
-        var fileClose = new ToolStripMenuItem("닫기", null, (_, _) => CloseActiveTab()) { ShortcutKeyDisplayString = "Ctrl+W" };
-        var fileCloseAll = new ToolStripMenuItem("캡처 전체 닫기", null, (_, _) => CloseAllTabs());
-        var fileExit = new ToolStripMenuItem("끝내기", null, (_, _) => { exiting = true; Close(); });
+        var fileOpen = new ToolStripMenuItem(UiText.Open, null, (_, _) => OpenImage()) { ShortcutKeys = Keys.Control | Keys.O };
+        var fileSave = new ToolStripMenuItem(UiText.Save, null, (_, _) => Save()) { ShortcutKeyDisplayString = "Ctrl+S" };
+        var filePrint = new ToolStripMenuItem(UiText.Print, null, (_, _) => PrintImage());
+        var fileProperties = new ToolStripMenuItem(UiText.ImageProperties, null, (_, _) => ShowImageProperties());
+        void OpenHelp() { using var dialog = new HelpForm(); dialog.ShowDialog(this); }
+        var fileHelp = new ToolStripMenuItem(UiText.Help, null, (_, _) => OpenHelp());
+        var fileClose = new ToolStripMenuItem(UiText.Close, null, (_, _) => CloseActiveTab()) { ShortcutKeyDisplayString = "Ctrl+W" };
+        var fileCloseAll = new ToolStripMenuItem(UiText.CloseAllCaptures, null, (_, _) => CloseAllTabs());
+        var fileExit = new ToolStripMenuItem(UiText.Exit, null, (_, _) => { exiting = true; Close(); });
         fileMenu.DropDownItems.AddRange([fileOpen, new ToolStripSeparator(), fileSave, filePrint, fileProperties, new ToolStripSeparator(), fileHelp, new ToolStripSeparator(), fileClose, fileCloseAll, new ToolStripSeparator(), fileExit]);
         fileMenu.DropDownOpening += (_, _) => { fileSave.Enabled = filePrint.Enabled = fileProperties.Enabled = Editor != null; fileClose.Enabled = fileCloseAll.Enabled = tabs.TabCount > 0; };
-        var editMenu = new ToolStripMenuItem("편집");
+        var editMenu = new ToolStripMenuItem(UiText.Edit);
         editMenu.Margin = new Padding(0, 0, 10, 0);
-        var editCut = new ToolStripMenuItem("잘라내기", null, (_, _) => CutFromMenu()) { ShortcutKeyDisplayString = "Ctrl+X" };
-        var editCopy = new ToolStripMenuItem("복사", null, (_, _) => CopyFromMenu()) { ShortcutKeyDisplayString = "Ctrl+C" };
-        var editPaste = new ToolStripMenuItem("붙여넣기", null, (_, _) => PasteFromMenu()) { ShortcutKeyDisplayString = "Ctrl+V" };
+        var editCut = new ToolStripMenuItem(UiText.Cut, null, (_, _) => CutFromMenu()) { ShortcutKeyDisplayString = "Ctrl+X" };
+        var editCopy = new ToolStripMenuItem(UiText.Copy, null, (_, _) => CopyFromMenu()) { ShortcutKeyDisplayString = "Ctrl+C" };
+        var editPaste = new ToolStripMenuItem(UiText.Paste, null, (_, _) => PasteFromMenu()) { ShortcutKeyDisplayString = "Ctrl+V" };
         editMenu.DropDownItems.AddRange([editCut, editCopy, editPaste]);
         editMenu.DropDownOpening += (_, _) => { editCut.Enabled = Editor?.Selected != null || Editor?.IsEditingText == true; editCopy.Enabled = editPaste.Enabled = Editor != null; };
-        var viewMenu = new ToolStripMenuItem("보기");
+        var viewMenu = new ToolStripMenuItem(UiText.View);
         viewMenu.Margin = new Padding(0, 0, 9, 0);
-        var viewRulers = new ToolStripMenuItem("눈금자") { CheckOnClick = true };
-        var viewGrid = new ToolStripMenuItem("격자") { CheckOnClick = true };
-        var viewStatus = new ToolStripMenuItem("상태표시줄") { CheckOnClick = true };
-        var showToolbar = new ToolStripMenuItem("툴바 보이기"); var hideToolbar = new ToolStripMenuItem("툴바 숨기기");
+        var viewRulers = new ToolStripMenuItem(UiText.Rulers) { CheckOnClick = true };
+        var viewGrid = new ToolStripMenuItem(UiText.Grid) { CheckOnClick = true };
+        var viewStatus = new ToolStripMenuItem(UiText.StatusBar) { CheckOnClick = true };
+        var showToolbar = new ToolStripMenuItem(UiText.ShowToolbar); var hideToolbar = new ToolStripMenuItem(UiText.HideToolbar);
         viewRulers.Click += (_, _) => { settings.ShowRulers = viewRulers.Checked; foreach (TabPage page in tabs.TabPages) foreach (var ruler in page.Controls.OfType<CanvasRuler>()) ruler.Visible = settings.ShowRulers; SaveViewSettings(); };
         viewGrid.Click += (_, _) => { settings.ShowGrid = viewGrid.Checked; foreach (TabPage page in tabs.TabPages) foreach (var canvas in page.Controls.OfType<Panel>().SelectMany(p => p.Controls.OfType<EditorCanvas>())) { canvas.ShowGrid = settings.ShowGrid; canvas.Invalidate(); } SaveViewSettings(); };
         viewStatus.Click += (_, _) => { settings.ShowStatusBar = viewStatus.Checked; SaveViewSettings(); };
@@ -137,25 +141,30 @@ public sealed class MainForm : Form
             var button = new ToolStripButton { Image = image, DisplayStyle = ToolStripItemDisplayStyle.Image, AccessibleName = label, ToolTipText = label };
             button.Click += (_, _) => action(); menuBar.Items.Add(button); return button;
         }
-        var saveCommand = MenuAction("저장", "save", () => Save()); documentStatusItems.Add(saveCommand);
+        var saveCommand = MenuAction(UiText.Save, "save", () => Save()); documentStatusItems.Add(saveCommand);
         saveCommand.Margin = new Padding(0, 0, 24, 0);
-        var exportCommand = MenuAction("이미지 내보내기", "export", CopyImage); documentStatusItems.Add(exportCommand);
+        var exportCommand = MenuAction(UiText.ExportImage, "export", CopyImage); documentStatusItems.Add(exportCommand);
         exportCommand.Margin = new Padding(0, 0, 20, 0);
-        undoButton = MenuAction("실행 취소", "undo", Undo); undoButton.Margin = new Padding(0, 0, 13, 0);
-        redoButton = MenuAction("다시 실행", "redo", Redo);
-        editMenu.DropDownItems.Add(new ToolStripMenuItem("오른쪽으로 90° 회전", null, (_, _) => RotateImageClockwise()));
-        var settingsCommand = MenuAction("설정", "settings", OpenSettings); settingsCommand.Alignment = ToolStripItemAlignment.Right;
+        undoButton = MenuAction(UiText.Undo, "undo", Undo); undoButton.Margin = new Padding(0, 0, 13, 0);
+        redoButton = MenuAction(UiText.Redo, "redo", Redo);
+        editMenu.DropDownItems.Add(new ToolStripMenuItem(UiText.Rotate90Clockwise, null, (_, _) => RotateImageClockwise()));
+        // Right-aligned items are placed from the outer edge inward.
+        var helpCommand = MenuAction(UiText.Help, "help", OpenHelp);
+        helpCommand.Alignment = ToolStripItemAlignment.Right;
+        helpCommand.AutoSize = false; helpCommand.Margin = Padding.Empty;
+        var settingsCommand = MenuAction(UiText.Settings, "settings", OpenSettings); settingsCommand.Alignment = ToolStripItemAlignment.Right;
         settingsCommand.AutoSize = false; settingsCommand.Size = new Size(ScaleUi(46), ScaleUi(38)); settingsCommand.Margin = Padding.Empty;
+        helpCommand.Size = settingsCommand.Size;
         Disposed += (_, _) => { foreach (var image in menuIcons) image.Dispose(); };
-        var newButton = HeaderButton("새 캡처", false); newButton.Width = 72; newButton.Height = 78; ((ChromeButton)newButton).IconAboveText = true; newButton.ForeColor = Color.FromArgb(37, 99, 235); var captureMenu = new ContextMenuStrip();
-        captureMenu.Items.Add("영역 캡처", null, (_, _) => _ = CaptureAsync(true));
-        captureMenu.Items.Add("전체 화면", null, (_, _) => _ = CaptureAsync(false));
-        newButton.Text = "새 캡처";
+        var newButton = HeaderButton(UiText.Capture, false); newButton.Width = 72; newButton.Height = 78; ((ChromeButton)newButton).IconAboveText = true; newButton.ForeColor = Color.FromArgb(37, 99, 235); var captureMenu = new ContextMenuStrip();
+        captureMenu.Items.Add(UiText.CaptureRegion, null, (_, _) => _ = CaptureAsync(true));
+        captureMenu.Items.Add(UiText.FullScreen, null, (_, _) => _ = CaptureAsync(false));
+        newButton.Text = UiText.Capture;
         newButton.Margin = new Padding(0, 0, 0, 0);
         newButton.Click += (_, _) => _ = CaptureAsync(settings.NewCaptureSelectRegion);
         newButton.ContextMenuStrip = captureMenu;
-        Disposed += (_, _) => captureMenu.Dispose(); headerActions.Controls.Add(newButton); tips.SetToolTip(newButton, "옵션에서 지정한 방식으로 캡처 · 오른쪽 클릭: 캡처 방식 선택");
-        var captureOptions = new ChromeButton { ShowDropArrow = true, Width = 24, Height = newButton.Height, BackColor = newButton.BackColor, ForeColor = newButton.ForeColor, Margin = Padding.Empty, AccessibleName = "캡처 방식 선택" };
+        Disposed += (_, _) => captureMenu.Dispose(); headerActions.Controls.Add(newButton); tips.SetToolTip(newButton, UiText.UseTheDefaultCaptureModeRight);
+        var captureOptions = new ChromeButton { ShowDropArrow = true, Width = 24, Height = newButton.Height, BackColor = newButton.BackColor, ForeColor = newButton.ForeColor, Margin = Padding.Empty, AccessibleName = UiText.ChooseCaptureMode };
         captureOptions.Click += (_, _) => captureMenu.Show(newButton, new Point(0, newButton.Height)); headerActions.Controls.Add(captureOptions);
         headerActions.Controls.Add(new Panel { Width = 1, Height = 62, BackColor = Color.FromArgb(196, 210, 235), Margin = new Padding(8, 10, 8, 0) });
 
@@ -171,9 +180,9 @@ public sealed class MainForm : Form
             }
             UpdateSwatches(chosen);
         }
-        var width = new TrackBar { Minimum = 1, Maximum = 10, Value = 3, TickStyle = TickStyle.None, SmallChange = 1, LargeChange = 1, Width = 112, Height = 28, Margin = Padding.Empty, AccessibleName = "선 굵기" };
+        var width = new TrackBar { Minimum = 1, Maximum = 10, Value = 3, TickStyle = TickStyle.None, SmallChange = 1, LargeChange = 1, Width = 112, Height = 28, Margin = Padding.Empty, AccessibleName = UiText.StrokeWidth };
         strokeValueLabel = new Label { Text = "3 px", Width = 34, Height = 26, TextAlign = ContentAlignment.MiddleCenter, ForeColor = Color.FromArgb(71, 85, 105) };
-        tips.SetToolTip(width, "선 굵기");
+        tips.SetToolTip(width, UiText.StrokeWidth);
         width.ValueChanged += (_, _) =>
         {
             if (updatingInspector) return;
@@ -188,74 +197,71 @@ public sealed class MainForm : Form
 
         strokeControl = width;
 
-        ribbonPanel = new Panel { Dock = DockStyle.None, BackColor = Color.FromArgb(248, 250, 252), Padding = Padding.Empty, Visible = false };
-        var ribbon = new BufferedFlowLayoutPanel { Dock = DockStyle.Fill, FlowDirection = FlowDirection.LeftToRight, WrapContents = false, AutoScroll = true, Padding = new Padding(0, 0, 4, 0), BackColor = Color.FromArgb(248, 250, 252) };
-        ribbonPanel.Controls.Add(ribbon);
         FlowLayoutPanel AddRibbonGroup(string title, int groupWidth, bool inRibbon = true)
         {
             var group = new Panel { Width = groupWidth, Height = 42, Margin = new Padding(0, 0, 6, 0), BackColor = Color.Transparent, AccessibleName = title };
-            if (inRibbon && ribbon.Controls.Count > 0)
+            if (inRibbon && headerActions.Controls.OfType<Panel>().Any(panel => panel.AccessibleName != null))
             {
                 var separator = new Panel { Width = 1, Height = 24, BackColor = Color.FromArgb(226, 232, 240), Margin = new Padding(5, 6, 8, 0) };
-                ribbon.Controls.Add(separator);
+                headerActions.Controls.Add(separator);
                 group.VisibleChanged += (_, _) => separator.Visible = group.Visible;
             }
             var content = new FlowLayoutPanel { Dock = DockStyle.Fill, FlowDirection = FlowDirection.LeftToRight, WrapContents = false, Padding = new Padding(2, 1, 2, 0), BackColor = Color.Transparent };
             var caption = new Label { Text = title, Dock = DockStyle.Bottom, Height = 18, TextAlign = ContentAlignment.MiddleCenter, ForeColor = Color.FromArgb(100, 116, 139), Font = new Font("Segoe UI", 8) };
-            group.Controls.Add(content); caption.Dispose(); if (inRibbon) ribbon.Controls.Add(group); return content;
+            group.Controls.Add(content); caption.Dispose(); if (inRibbon) headerActions.Controls.Add(group); return content;
         }
-        var toolbarLabelFont = new Font("맑은 고딕", 9f, FontStyle.Bold);
+        var toolbarLabelFont = new Font(UiText.SegoeUI, 9f, FontStyle.Bold);
         var zoomFont = new Font("Segoe UI", 11f);
         Disposed += (_, _) => { toolbarLabelFont.Dispose(); zoomFont.Dispose(); };
         Button RibbonButton(string title, string icon, Action action, AnnotationKind? kind = null)
         {
-            var button = new ChromeButton { Text = title, IconKey = icon switch { "↖" => "select", "↗" => "arrow", "□" when title == "맞춤" => "fit", "□" => "rectangle", "ellipse" => "ellipse", "rounded-rectangle" => "rounded-rectangle", "line" => "line", "triangle" => "triangle", "T" => "text", "①" => "number", "▰" => "highlight", "−" => "minus", "+" => "plus", _ => "copy" }, IconAboveText = true, IconSize = 24, Width = 60, Height = 76, BackColor = Color.White, ForeColor = Color.FromArgb(51, 65, 85), Font = toolbarLabelFont, Margin = new Padding(1, 0, 1, 0), AccessibleName = title, Tag = kind };
-            button.Click += (_, _) => { toolOptionsDropDown?.Close(); Editor?.FinishTextEdit(); Editor?.CancelCrop(); bool selectedShape = Editor?.Selected?.Kind is AnnotationKind.Rectangle or AnnotationKind.Ellipse or AnnotationKind.RoundedRectangle or AnnotationKind.Line or AnnotationKind.Arrow or AnnotationKind.Triangle; if (title != "도형" || !selectedShape) { action(); if (Editor != null) Editor.Document.Selection = null; } RefreshStatus(); };
-            tips.SetToolTip(button, kind == AnnotationKind.Number ? "클릭한 위치에 번호를 추가하고 선택 도구로 돌아옵니다." : title);
-            if (kind.HasValue || title == "선택") ribbonToolButtons.Add((button, kind));
+            var button = new ChromeButton { Text = title, IconKey = icon switch { "↖" => "select", "↗" => "arrow", "□" when title == UiText.Fit => "fit", "□" => "rectangle", "ellipse" => "ellipse", "rounded-rectangle" => "rounded-rectangle", "line" => "line", "triangle" => "triangle", "T" => "text", "①" => "number", "▰" => "highlight", "−" => "minus", "+" => "plus", _ => "copy" }, IconAboveText = true, IconSize = 24, Width = 60, Height = 76, BackColor = Color.White, ForeColor = Color.FromArgb(51, 65, 85), Font = toolbarLabelFont, Margin = new Padding(1, 0, 1, 0), AccessibleName = title, Tag = kind };
+            button.Click += (_, _) => { toolOptionsDropDown?.Close(); Editor?.FinishTextEdit(); Editor?.CancelCrop(); bool selectedShape = Editor?.Selected?.Kind is AnnotationKind.Rectangle or AnnotationKind.Ellipse or AnnotationKind.RoundedRectangle or AnnotationKind.Line or AnnotationKind.Arrow or AnnotationKind.Triangle; if (button != shapeToolButton || !selectedShape) { action(); if (Editor != null) Editor.Document.Selection = null; } RefreshStatus(); };
+            tips.SetToolTip(button, kind == AnnotationKind.Number ? UiText.ClickToAddANumberAnd : title);
+            if (kind.HasValue || title == UiText.Select) ribbonToolButtons.Add((button, kind));
             return button;
         }
-        var editGroup = AddRibbonGroup("주석", 530);
+        var editGroup = AddRibbonGroup(UiText.Annotate, 530);
         var splitOptionButtons = new List<Button>();
         AnnotationKind popupKind = AnnotationKind.Rectangle;
-        var shapeButton = RibbonButton("도형", "□", () => { if (Editor != null) Editor.Tool = currentShape; }, AnnotationKind.Rectangle);
+        var shapeButton = RibbonButton(UiText.Shape, "□", () => { if (Editor != null) Editor.Tool = currentShape; }, AnnotationKind.Rectangle);
         ((ChromeButton)shapeButton).IconKey = "shape"; ((ChromeButton)shapeButton).ShowDropArrow = true;
         shapeToolButton = shapeButton; editGroup.Controls.Add(shapeButton);
-        var penButton = RibbonButton("펜", "line", () => { if (Editor != null) Editor.Tool = AnnotationKind.Pen; }, AnnotationKind.Pen);
+        var penButton = RibbonButton(UiText.Pen, "line", () => { if (Editor != null) Editor.Tool = AnnotationKind.Pen; }, AnnotationKind.Pen);
         ((ChromeButton)penButton).IconKey = "pen";
         editGroup.Controls.Add(penButton);
-        var highlightButton = RibbonButton("형광펜", "▰", () => { if (Editor != null) Editor.Tool = AnnotationKind.Highlight; }, AnnotationKind.Highlight);
+        var highlightButton = RibbonButton(UiText.Marker, "▰", () => { if (Editor != null) Editor.Tool = AnnotationKind.Highlight; }, AnnotationKind.Highlight);
         editGroup.Controls.Add(highlightButton);
-        editGroup.Controls.Add(RibbonButton("텍스트", "T", () => { if (Editor != null) Editor.Tool = AnnotationKind.Text; }, AnnotationKind.Text));
-        editGroup.Controls.Add(RibbonButton("번호", "①", () => { if (Editor != null) Editor.Tool = AnnotationKind.Number; }, AnnotationKind.Number));
-        var cropTool = new ChromeButton { Text = "자르기", IconKey = "crop", IconAboveText = true, Width = 60, Height = 76, BackColor = Color.White, Margin = new Padding(1, 0, 1, 0), AccessibleName = "선택 자르기" };
-        var effectsGroup = AddRibbonGroup("효과", 140);
+        editGroup.Controls.Add(RibbonButton(UiText.Text, "T", () => { if (Editor != null) Editor.Tool = AnnotationKind.Text; }, AnnotationKind.Text));
+        editGroup.Controls.Add(RibbonButton(UiText.Number, "①", () => { if (Editor != null) Editor.Tool = AnnotationKind.Number; }, AnnotationKind.Number));
+        var cropTool = new ChromeButton { Text = UiText.Crop, IconKey = "crop", IconAboveText = true, Width = 60, Height = 76, BackColor = Color.White, Margin = new Padding(1, 0, 1, 0), AccessibleName = UiText.CropSelection };
+        var effectsGroup = AddRibbonGroup(UiText.Effects, 140);
         cropTool.Click += (_, _) => Editor?.StartCrop();
-        tips.SetToolTip(cropTool, "선택 자르기 · 드래그 후 Enter로 적용, Esc로 취소");
-        var mosaicTool = new ChromeButton { Text = "모자이크", IconKey = "mosaic", IconAboveText = true, Width = 60, Height = 76, AccessibleName = "모자이크" };
-        var blurTool = new ChromeButton { Text = "블러", IconKey = "blur", IconAboveText = true, Width = 56, Height = 76, AccessibleName = "블러" };
+        tips.SetToolTip(cropTool, UiText.DragToCropPressEnterTo);
+        var mosaicTool = new ChromeButton { Text = UiText.Mosaic, IconKey = "mosaic", IconAboveText = true, Width = 60, Height = 76, AccessibleName = UiText.Mosaic };
+        var blurTool = new ChromeButton { Text = UiText.Blur, IconKey = "blur", IconAboveText = true, Width = 56, Height = 76, AccessibleName = UiText.Blur };
         mosaicTool.Click += (_, _) => Editor?.StartPixelEffect(PixelEffectKind.Mosaic); effectsGroup.Controls.Add(mosaicTool);
         blurTool.Click += (_, _) => Editor?.StartPixelEffect(PixelEffectKind.Blur); effectsGroup.Controls.Add(blurTool);
-        var cropGroup = AddRibbonGroup("이미지 편집", 140);
-        var rotateTool = new ChromeButton { Text = "90° 회전", IconKey = "rotate-right", IconAboveText = true, Width = 66, Height = 76, BackColor = Color.White, AccessibleName = "오른쪽으로 90도 회전" };
+        var cropGroup = AddRibbonGroup(UiText.EditImage, 140);
+        var rotateTool = new ChromeButton { Text = UiText.Rotate, IconKey = "rotate-right", IconAboveText = true, Width = 66, Height = 76, BackColor = Color.White, AccessibleName = UiText.Rotate90ClockwiseLabel };
         rotateTool.Click += (_, _) => RotateImageClockwise(); cropGroup.Controls.Add(rotateTool); documentActions.Add(rotateTool);
-        tips.SetToolTip(rotateTool, "이미지와 주석을 오른쪽으로 90° 회전");
+        tips.SetToolTip(rotateTool, UiText.RotateTheImageAndAnnotations90);
         cropGroup.Controls.Add(cropTool);
-        var resizeTool = new ChromeButton { Text = "크기 조절", IconKey = "resize", IconAboveText = true, Width = 64, Height = 76, BackColor = Color.White, AccessibleName = "이미지 크기 조절" };
+        var resizeTool = new ChromeButton { Text = UiText.Resize, IconKey = "resize", IconAboveText = true, Width = 64, Height = 76, BackColor = Color.White, AccessibleName = UiText.ResizeImage };
         resizeTool.Click += (_, _) => ResizeImage(); cropGroup.Controls.Add(resizeTool); documentActions.Add(resizeTool);
-        tips.SetToolTip(mosaicTool, "기본 24px 블록 크기. 영역을 큰 네모 픽셀 타일로 가립니다.");
-        tips.SetToolTip(blurTool, "흐림 반경을 조절해 선택 영역의 세부 묘사를 부드럽게 흐립니다.");
-        var regionGroup = AddRibbonGroup("이미지 영역", 350);
-        var regionCopy = new ChromeButton { Text = "영역 복사", IconKey = "region-copy", IconAboveText = true, Width = 60, Height = 76, AccessibleName = "선택한 이미지 영역 복사" };
+        tips.SetToolTip(mosaicTool, UiText.CoverTheAreaWithSquarePixels);
+        tips.SetToolTip(blurTool, UiText.AdjustTheRadiusToSoftenDetails);
+        var regionGroup = AddRibbonGroup(UiText.Region, 350);
+        var regionCopy = new ChromeButton { Text = UiText.CopyArea, IconKey = "region-copy", IconAboveText = true, Width = 60, Height = 76, AccessibleName = UiText.CopySelectedArea };
         regionCopy.Click += (_, _) => Editor?.StartCrop(true); regionGroup.Controls.Add(regionCopy);
-        var regionPaste = new ChromeButton { Text = "붙여넣기", IconKey = "paste", IconAboveText = true, Width = 60, Height = 76, AccessibleName = "이미지 붙여넣기" };
+        var regionPaste = new ChromeButton { Text = UiText.Paste, IconKey = "paste", IconAboveText = true, Width = 60, Height = 76, AccessibleName = UiText.PasteImage };
         regionPaste.Click += (_, _) => PasteImage(); regionGroup.Controls.Add(regionPaste);
-        var clipboardToggle = new ChromeButton { Text = "클립보드", IconKey = "paste", IconAboveText = true, Width = 60, Height = 76, AccessibleName = "복사한 영역 목록 열기" };
+        var clipboardToggle = new ChromeButton { Text = UiText.Clipboard, IconKey = "paste", IconAboveText = true, Width = 60, Height = 76, AccessibleName = UiText.ShowCopiedAreas };
         clipboardToggle.Click += (_, _) => { regionClipboard.Visible = !regionClipboard.Visible; relayout?.Invoke(); };
         regionGroup.Controls.Add(clipboardToggle);
-        tips.SetToolTip(regionCopy, "드래그를 놓으면 영역 자동 복사 · Esc: 취소");
-        tips.SetToolTip(regionPaste, "클립보드 이미지를 이동 가능한 객체로 붙여넣기 (Ctrl+V)");
-        var colorGroup = AddRibbonGroup("색상", 240, false);
+        tips.SetToolTip(regionCopy, UiText.ReleaseToCopyTheAreaPress);
+        tips.SetToolTip(regionPaste, UiText.PasteTheClipboardImageAsA);
+        var colorGroup = AddRibbonGroup(UiText.Color, 240, false);
         Color[] paletteColors =
         [
             Color.FromArgb(15, 15, 15), Color.FromArgb(112, 112, 112), Color.FromArgb(180, 0, 40), Color.FromArgb(239, 44, 54), Color.FromArgb(245, 130, 32), Color.FromArgb(255, 231, 0),
@@ -263,10 +269,10 @@ public sealed class MainForm : Form
         ];
         foreach (var swatch in paletteColors)
         {
-            var chip = new ColorSwatch { Width = 21, Height = 21, SwatchColor = swatch, BackColor = Color.FromArgb(248, 250, 252), Margin = new Padding(2), AccessibleName = $"색상 #{swatch.R:X2}{swatch.G:X2}{swatch.B:X2}" };
+            var chip = new ColorSwatch { Width = 21, Height = 21, SwatchColor = swatch, BackColor = Color.FromArgb(248, 250, 252), Margin = new Padding(2), AccessibleName = UiText.Format(UiText.SwatchName, swatch.R, swatch.G, swatch.B) };
             chip.Click += (_, _) => SetInk(swatch); colorGroup.Controls.Add(chip); swatches.Add(chip);
         }
-        var customColor = new ChromeButton { Text = "", IconKey = "color-wheel", Width = 36, Height = 36, IconSize = 36, BackColor = Color.White, ForeColor = Color.FromArgb(37, 99, 235), Margin = Padding.Empty, AccessibleName = "사용자 지정 색상" };
+        var customColor = new ChromeButton { Text = "", IconKey = "color-wheel", Width = 36, Height = 36, IconSize = 36, BackColor = Color.White, ForeColor = Color.FromArgb(37, 99, 235), Margin = Padding.Empty, AccessibleName = UiText.CustomColor };
         customColor.Click += (_, _) =>
         {
             var popup = toolOptionsDropDown;
@@ -278,22 +284,22 @@ public sealed class MainForm : Form
         customColor.SetBounds(158, 20, 36, 36);
         var properties = new FlowLayoutPanel { Size = new Size(340, 340), FlowDirection = FlowDirection.TopDown, WrapContents = false, AutoScroll = true, Padding = new Padding(16, 12, 16, 12), BackColor = Color.White };
         Label SectionTitle(string text) => new() { Text = text, AutoSize = false, Width = 292, Height = 20, Margin = new Padding(0, 2, 0, 3), ForeColor = Color.FromArgb(31, 41, 55), Font = new Font("Segoe UI", 9, FontStyle.Bold), TextAlign = ContentAlignment.MiddleLeft };
-        var shapeTitle = SectionTitle("도형 종류");
+        var shapeTitle = SectionTitle(UiText.ShapeType);
         var shapeRow = new FlowLayoutPanel { Width = 292, Height = 46, WrapContents = false, FlowDirection = FlowDirection.LeftToRight, Margin = new Padding(0, 0, 0, 8), Padding = Padding.Empty, BackColor = Color.White };
         Panel PopupSeparator() => new() { Width = 292, Height = 1, Margin = new Padding(0, 1, 0, 6), BackColor = Color.FromArgb(226, 232, 240) };
         var shapeSeparator = PopupSeparator();
         var shapeChoices = new Dictionary<AnnotationKind, ChromeButton>
         {
-            [AnnotationKind.Rectangle] = ShapeChoice("rectangle", "사각형", AnnotationKind.Rectangle),
-            [AnnotationKind.Ellipse] = ShapeChoice("ellipse", "원", AnnotationKind.Ellipse),
-            [AnnotationKind.RoundedRectangle] = ShapeChoice("rounded-rectangle", "둥근 사각형", AnnotationKind.RoundedRectangle),
-            [AnnotationKind.Line] = ShapeChoice("line", "직선", AnnotationKind.Line),
-            [AnnotationKind.Arrow] = ShapeChoice("arrow", "화살표", AnnotationKind.Arrow),
-            [AnnotationKind.Triangle] = ShapeChoice("triangle", "삼각형", AnnotationKind.Triangle)
+            [AnnotationKind.Rectangle] = ShapeChoice("rectangle", UiText.Rectangle, AnnotationKind.Rectangle),
+            [AnnotationKind.Ellipse] = ShapeChoice("ellipse", UiText.Ellipse, AnnotationKind.Ellipse),
+            [AnnotationKind.RoundedRectangle] = ShapeChoice("rounded-rectangle", UiText.RoundedRectangle, AnnotationKind.RoundedRectangle),
+            [AnnotationKind.Line] = ShapeChoice("line", UiText.Line, AnnotationKind.Line),
+            [AnnotationKind.Arrow] = ShapeChoice("arrow", UiText.Arrow, AnnotationKind.Arrow),
+            [AnnotationKind.Triangle] = ShapeChoice("triangle", UiText.Triangle, AnnotationKind.Triangle)
         };
         ChromeButton ShapeChoice(string icon, string label, AnnotationKind shape)
         {
-            var choice = new ChromeButton { IconKey = icon, Width = 38, Height = 38, Margin = new Padding(0, 0, 8, 0), BackColor = Color.White, AccessibleName = label + " 도형" };
+            var choice = new ChromeButton { IconKey = icon, Width = 38, Height = 38, Margin = new Padding(0, 0, 8, 0), BackColor = Color.White, AccessibleName = label + UiText.ShapeLabel };
             choice.Click += (_, _) =>
             {
                 currentShape = shape;
@@ -315,10 +321,10 @@ public sealed class MainForm : Form
         shapeRow.Controls.AddRange(shapeChoices.Values.Cast<Control>().ToArray());
         colorGroup.Parent!.Width = 202; colorGroup.Parent.Height = 76; colorGroup.Parent.Padding = Padding.Empty;
         colorGroup.Dock = DockStyle.None; colorGroup.SetBounds(0, 0, 150, 76); colorGroup.WrapContents = true; colorGroup.Padding = Padding.Empty;
-        var thicknessTitle = SectionTitle("선 굵기");
-        var fill = new CheckBox { Text = "채우기", AutoSize = true, Margin = new Padding(8, 7, 8, 0) };
-        var dashed = new CheckBox { Text = "점선", AutoSize = true, Margin = new Padding(8, 7, 8, 0) };
-        var fillSwatch = new ColorSwatch { Width = 40, Height = 32, Margin = new Padding(8, 1, 0, 0), SwatchColor = Color.FromArgb(55, 239, 68, 68), IsFillPicker = true, AccessibleName = "채우기 색상" };
+        var thicknessTitle = SectionTitle(UiText.StrokeWidth);
+        var fill = new CheckBox { Text = UiText.Fill, AutoSize = true, Margin = new Padding(8, 7, 8, 0) };
+        var dashed = new CheckBox { Text = UiText.Dash, AutoSize = true, Margin = new Padding(8, 7, 8, 0) };
+        var fillSwatch = new ColorSwatch { Width = 40, Height = 32, Margin = new Padding(8, 1, 0, 0), SwatchColor = Color.FromArgb(55, 239, 68, 68), IsFillPicker = true, AccessibleName = UiText.FillColor };
         fillSwatch.Click += (_, _) =>
         {
             var popup = toolOptionsDropDown;
@@ -331,8 +337,8 @@ public sealed class MainForm : Form
             finally { if (popup is { IsDisposed: false }) popup.AutoClose = true; }
         };
         var fontSize = new NumericUpDown { Minimum = 8, Maximum = 144, Value = 24, Width = 62, Margin = new Padding(4, 4, 6, 0) };
-        var bold = new CheckBox { Text = "굵게", AutoSize = true, Margin = new Padding(6, 7, 12, 0) };
-        var fontSizeLabel = new Label { Text = "글자 크기", AutoSize = true, Margin = new Padding(12, 7, 2, 0) };
+        var bold = new CheckBox { Text = UiText.Bold, AutoSize = true, Margin = new Padding(6, 7, 12, 0) };
+        var fontSizeLabel = new Label { Text = UiText.FontSize, AutoSize = true, Margin = new Padding(12, 7, 2, 0) };
         var shapePanel = new FlowLayoutPanel { Size = new Size(324, 94), FlowDirection = FlowDirection.TopDown, WrapContents = false, Padding = new Padding(12, 8, 0, 0), BackColor = Color.White };
         shapePanel.Controls.AddRange([shapeTitle, shapeRow]);
         var shapePopup = new ToolStripDropDown { Padding = Padding.Empty, AutoSize = false, Size = shapePanel.Size };
@@ -341,18 +347,18 @@ public sealed class MainForm : Form
         shapeButton.Click += (_, _) => { popupKind = currentShape; syncProperties?.Invoke(); shapeTitle.Visible = shapeRow.Visible = true; shapePopup.Show(shapeButton, new Point(0, shapeButton.Height)); };
         foreach (var choice in shapeChoices.Values) choice.Click += (_, _) => shapePopup.Close();
         Disposed += (_, _) => shapePopup.Dispose();
-        selectedLabel = new Label { Text = "선택", Width = 70, Height = 30, TextAlign = ContentAlignment.MiddleLeft, Visible = false };
+        selectedLabel = new Label { Text = UiText.Select, Width = 70, Height = 30, TextAlign = ContentAlignment.MiddleLeft, Visible = false };
         properties.Controls.Add(selectedLabel);
-        var cropApply = new ChromeButton { Text = "자르기 적용", IconKey = "check", Primary = true, Width = 138, Height = 32, Visible = false };
+        var cropApply = new ChromeButton { Text = UiText.ApplyCrop, IconKey = "check", Primary = true, Width = 138, Height = 32, Visible = false };
         cropApply.Click += (_, _) => { if (Editor?.RegionCopyMode == true) CopyRegion(); else ApplyCrop(); };
-        var cropCancel = new ChromeButton { Text = "취소", IconKey = "close", Width = 84, Height = 32, BackColor = Color.White, Visible = false };
+        var cropCancel = new ChromeButton { Text = UiText.Cancel, IconKey = "close", Width = 84, Height = 32, BackColor = Color.White, Visible = false };
         cropCancel.Click += (_, _) => Editor?.CancelCrop();
         var cropSize = new Label { AutoSize = true, Visible = false, Margin = new Padding(8, 7, 0, 0) };
-        var effectLabel = new Label { Text = "효과 크기 (px)", AutoSize = true, Visible = false, Margin = new Padding(6, 7, 0, 0) };
+        var effectLabel = new Label { Text = UiText.EffectSizePx, AutoSize = true, Visible = false, Margin = new Padding(6, 7, 0, 0) };
         string EffectDescription(PixelEffectKind kind, int amount) => kind == PixelEffectKind.Mosaic
-            ? $"네모 블록으로 가립니다 · 블록 {amount}px · 드래그 후 놓으면 적용 / Esc 취소"
-            : $"주변 색을 섞어 부드럽게 흐립니다 · 반경 {amount}px · 드래그 후 놓으면 적용 / Esc 취소";
-        var effectStrength = new NumericUpDown { Minimum = 2, Maximum = 64, Value = 12, Width = 62, Visible = false, Margin = new Padding(4, 4, 8, 0), AccessibleName = "효과 크기" };
+            ? UiText.Format(UiText.MosaicHint, amount)
+            : UiText.Format(UiText.BlurHint, amount);
+        var effectStrength = new NumericUpDown { Minimum = 2, Maximum = 64, Value = 12, Width = 62, Visible = false, Margin = new Padding(4, 4, 8, 0), AccessibleName = UiText.EffectSize };
         effectStrength.ValueChanged += (_, _) => { if (!updatingInspector) { Editor?.SetEffectStrength((int)effectStrength.Value); if (Editor?.PixelEffect is { } kind) cropSize.Text = EffectDescription(kind, (int)effectStrength.Value); } };
         effectStrength.KeyDown += (_, e) =>
         {
@@ -366,10 +372,10 @@ public sealed class MainForm : Form
         }
         fill.CheckedChanged += (_, _) => { fillSwatch.Enabled = fill.Checked; ApplyStyle(); }; dashed.CheckedChanged += (_, _) => ApplyStyle();
         fontSize.ValueChanged += (_, _) => ApplyStyle(); bold.CheckedChanged += (_, _) => ApplyStyle();
-        var duplicate = new ChromeButton { Text = "복제", IconKey = "copy", Width = 80, Height = 32, BackColor = Color.White };
-        var delete = new ChromeButton { Text = "삭제", IconKey = "delete", Width = 84, Height = 32, BackColor = Color.White };
+        var duplicate = new ChromeButton { Text = UiText.Duplicate, IconKey = "copy", Width = 80, Height = 32, BackColor = Color.White };
+        var delete = new ChromeButton { Text = UiText.Delete, IconKey = "delete", Width = 84, Height = 32, BackColor = Color.White };
         var help = new Label { AutoSize = true, ForeColor = Color.SlateGray, Margin = new Padding(14, 7, 0, 0) };
-        var propertyPanel = new Panel { Size = new Size(320, 88), BackColor = Color.White, Visible = false, Margin = new Padding(0, 0, 6, 0), AccessibleName = "주석 속성" };
+        var propertyPanel = new Panel { Size = new Size(320, 88), BackColor = Color.White, Visible = false, Margin = new Padding(0, 0, 6, 0), AccessibleName = UiText.AnnotationProperties };
         var propertyPalette = colorGroup.Parent!;
         propertyPalette.SetBounds(0, 0, 316, 48);
         colorGroup.SetBounds(8, 1, 300, 46);
@@ -384,19 +390,19 @@ public sealed class MainForm : Form
         fontSize.SetBounds(68, 51, 58, 27); fontSize.Margin = Padding.Empty;
         bold.SetBounds(132, 53, 55, 25); bold.Margin = Padding.Empty;
         propertyPanel.Controls.AddRange([thicknessTitle, width, strokeValueLabel, fill, fillSwatch, dashed, fontSizeLabel, fontSize, bold]);
-        var colorTitle = SectionTitle("선 색상");
+        var colorTitle = SectionTitle(UiText.StrokeColor);
         propertyPalette.Width = 292; propertyPalette.Height = 44; propertyPalette.Margin = Padding.Empty;
         colorGroup.WrapContents = false;
         var thicknessRow = new FlowLayoutPanel { Width = 292, Height = 42, WrapContents = false, Margin = Padding.Empty };
-        thicknessTitle.Width = 130; thicknessTitle.Height = 32; thicknessTitle.Text = "선 두께";
-        var widthChoice = new ComboBox { Width = 130, DropDownStyle = ComboBoxStyle.DropDownList, AccessibleName = "선 두께" };
+        thicknessTitle.Width = 130; thicknessTitle.Height = 32; thicknessTitle.Text = UiText.LineWidth;
+        var widthChoice = new ComboBox { Width = 130, DropDownStyle = ComboBoxStyle.DropDownList, AccessibleName = UiText.LineWidth };
         widthChoice.Items.AddRange(["1 px", "2 px", "3 px", "5 px", "8 px", "10 px"]); widthChoice.SelectedIndex = 2;
         widthChoice.SelectedIndexChanged += (_, _) => { if (!updatingInspector && widthChoice.SelectedItem is string value && int.TryParse(value.Replace(" px", ""), out int chosen)) width.Value = chosen; };
         thicknessRow.Controls.Add(thicknessTitle); thicknessRow.Controls.Add(widthChoice);
-        var fillTitle = SectionTitle("채우기");
+        var fillTitle = SectionTitle(UiText.Fill);
         var fillSeparator = PopupSeparator();
         var fillRow = new FlowLayoutPanel { Width = 292, Height = 42, WrapContents = false, Margin = Padding.Empty };
-        fill.Text = "도형 내부 채우기"; fill.AutoSize = true; fill.Margin = new Padding(0, 6, 12, 0);
+        fill.Text = UiText.FillShape; fill.AutoSize = true; fill.Margin = new Padding(0, 6, 12, 0);
         fillSwatch.Size = new Size(88, 32); fillSwatch.Margin = new Padding(0, 2, 0, 0); fillRow.Controls.Add(fill); fillRow.Controls.Add(fillSwatch);
         var fontRow = new FlowLayoutPanel { Width = 292, Height = 36, WrapContents = false, Margin = Padding.Empty };
         fontSizeLabel.Margin = new Padding(0, 6, 4, 0); fontSize.Margin = new Padding(2, 2, 8, 0); bold.Margin = new Padding(4, 6, 0, 0);
@@ -405,8 +411,8 @@ public sealed class MainForm : Form
         propertyPalette.Parent?.Controls.Remove(propertyPalette);
         propertyPalette.Size = new Size(202, 76); propertyPalette.Margin = new Padding(4, 0, 4, 0);
         colorGroup.WrapContents = true; colorGroup.Padding = Padding.Empty;
-        var sizeGroup = AddRibbonGroup("크기", 66, false);
-        var sizeButton = new ChromeButton { Text = "크기", IconKey = "line-width", IconAboveText = true, ShowDropArrow = true, IconSize = 28, Width = 58, Height = 76, Font = toolbarLabelFont, AccessibleName = "선 크기" };
+        var sizeGroup = AddRibbonGroup(UiText.Size, 66, false);
+        var sizeButton = new ChromeButton { Text = UiText.Size, IconKey = "line-width", IconAboveText = true, ShowDropArrow = true, IconSize = 28, Width = 58, Height = 76, Font = toolbarLabelFont, AccessibleName = UiText.LineSize };
         sizeGroup.Controls.Add(sizeButton);
         var sizeMenu = new ContextMenuStrip();
         sizeOptionsMenu = sizeMenu;
@@ -437,7 +443,7 @@ public sealed class MainForm : Form
         syncProperties = () =>
         {
             properties.SuspendLayout();
-            ribbon.SuspendLayout();
+            headerActions.SuspendLayout();
             try
             {
             cropTool.Selected = Editor?.CropMode == true && !Editor.RegionCopyMode && Editor.PixelEffect == null;
@@ -445,7 +451,7 @@ public sealed class MainForm : Form
             mosaicTool.Selected = Editor?.PixelEffect == PixelEffectKind.Mosaic;
             blurTool.Selected = Editor?.PixelEffect == PixelEffectKind.Blur;
             regionCopy.Selected = Editor?.RegionCopyMode == true;
-            cropApply.Text = Editor?.RegionCopyMode == true ? "영역 복사" : "자르기 적용";
+            cropApply.Text = Editor?.RegionCopyMode == true ? UiText.CopyArea : UiText.ApplyCrop;
             bool cropping = Editor?.CropMode == true;
             selectedLabel.Visible = false;
             cropApply.Visible = cropCancel.Visible = cropping;
@@ -454,8 +460,8 @@ public sealed class MainForm : Form
             effectLabel.Visible = effectStrength.Visible = Editor?.PixelEffect != null;
             if (Editor?.PixelEffect is { } activeEffect)
             {
-                effectLabel.Text = activeEffect == PixelEffectKind.Mosaic ? "블록 크기 (px)" : "흐림 반경 (px)";
-                effectStrength.AccessibleName = activeEffect == PixelEffectKind.Mosaic ? "모자이크 블록 크기" : "블러 흐림 반경";
+                effectLabel.Text = activeEffect == PixelEffectKind.Mosaic ? UiText.BlockSizePx : UiText.RadiusPx;
+                effectStrength.AccessibleName = activeEffect == PixelEffectKind.Mosaic ? UiText.MosaicBlockSize : UiText.BlurRadius;
                 decimal minimumStrength = activeEffect == PixelEffectKind.Mosaic ? 8 : 2;
                 updatingInspector = true;
                 try { if (effectStrength.Value < minimumStrength) effectStrength.Value = minimumStrength; effectStrength.Minimum = minimumStrength; effectStrength.Value = Editor.EffectStrength; }
@@ -465,8 +471,8 @@ public sealed class MainForm : Form
             cropSize.Text = Editor?.PixelEffect is { } cropEffect
                 ? EffectDescription(cropEffect, Editor.EffectStrength)
                 : Editor?.RegionCopyMode == true
-                ? (Editor.CanApplyCrop ? $"{Editor.CropBounds.Width} × {Editor.CropBounds.Height} px · 놓으면 자동 복사 / Esc 취소" : "복사할 영역을 드래그하세요 · 놓으면 자동 복사 / Esc 취소")
-                : Editor?.CanApplyCrop == true ? $"{Editor.CropBounds.Width} × {Editor.CropBounds.Height} px · Enter 적용 / Esc 취소" : "영역을 드래그하세요 · Esc 취소";
+                ? (Editor.CanApplyCrop ? UiText.Format(UiText.CopyHint, Editor.CropBounds.Width, Editor.CropBounds.Height) : UiText.DragToSelectAnAreaRelease)
+                : Editor?.CanApplyCrop == true ? UiText.Format(UiText.CropHint, Editor.CropBounds.Width, Editor.CropBounds.Height) : UiText.DragToSelectAnAreaEsc;
             if (Editor is not { } ed)
             {
                 propertyPalette.Enabled = true;
@@ -502,11 +508,11 @@ public sealed class MainForm : Form
             bool hasColor = !cropping && kind is AnnotationKind.Rectangle or AnnotationKind.Ellipse or AnnotationKind.RoundedRectangle or AnnotationKind.Line or AnnotationKind.Arrow or AnnotationKind.Triangle or AnnotationKind.Text or AnnotationKind.Number or AnnotationKind.Highlight or AnnotationKind.Pen;
             propertyPalette.Visible = true; propertyPalette.Enabled = (hasColor || kind == null) && ed.PixelEffect == null && !ed.RegionCopyMode;
             help.Visible = false;
-            help.Text = a?.Kind is AnnotationKind.Text or AnnotationKind.Number ? "더블클릭: 수정 · Delete: 삭제"
-                : a != null ? "드래그: 이동 · 핸들: 크기 조절"
-                : kind == AnnotationKind.Number ? "클릭한 위치에 번호를 추가합니다."
-                : kind == AnnotationKind.Text ? "클릭: 텍스트 입력 · Ctrl+Enter: 확정"
-                : kind != null ? "드래그로 주석 추가 · Esc: 선택" : "객체를 클릭해 선택하거나 편집 도구를 고르세요";
+            help.Text = a?.Kind is AnnotationKind.Text or AnnotationKind.Number ? UiText.DoubleClickToEditDeleteTo
+                : a != null ? UiText.DragToMoveDragHandlesTo
+                : kind == AnnotationKind.Number ? UiText.ClickToAddANumber
+                : kind == AnnotationKind.Text ? UiText.ClickToEnterTextCtrlEnter
+                : kind != null ? UiText.DragToAnnotateEscToSelect : UiText.ClickAnObjectOrChooseA;
             updatingInspector = true;
             try { fill.Checked = a?.Filled ?? ed.Filled; dashed.Checked = a?.Dashed ?? ed.Dashed; fontSize.Value = Numeric.Clamp((decimal)(a?.FontSize ?? ed.TextSize), 8, 144); bold.Checked = a?.Bold ?? ed.Bold; var sizes = new[] { 1, 2, 3, 5, 8, 10 }; var stroke = a?.Width ?? ed.Stroke; widthChoice.SelectedIndex = Array.IndexOf(sizes, sizes.OrderBy(size => Math.Abs(size - stroke)).First()); }
             finally { updatingInspector = false; }
@@ -516,21 +522,21 @@ public sealed class MainForm : Form
             finally
             {
                 properties.ResumeLayout(true);
-                ribbon.ResumeLayout(true);
+                headerActions.ResumeLayout(true);
             }
         };
         duplicate.Click += (_, _) => Editor?.DuplicateSelection(); properties.Controls.Add(duplicate);
-        tips.SetToolTip(duplicate, "선택 객체 복제 (Ctrl+D)");
+        tips.SetToolTip(duplicate, UiText.DuplicateSelectionCtrlD);
         delete.Click += (_, _) => Editor?.DeleteSelection(); properties.Controls.Add(delete);
         editMenu.DropDownItems.Add(new ToolStripSeparator());
-        editMenu.DropDownItems.Add("현재 도구 속성", null, (_, _) => ShowToolOptions(shapeButton));
-        var dashedItem = new ToolStripMenuItem("점선") { CheckOnClick = true };
+        editMenu.DropDownItems.Add(UiText.ToolProperties, null, (_, _) => ShowToolOptions(shapeButton));
+        var dashedItem = new ToolStripMenuItem(UiText.Dash) { CheckOnClick = true };
         dashedItem.CheckedChanged += (_, _) => dashed.Checked = dashedItem.Checked;
         editMenu.DropDownOpening += (_, _) => dashedItem.Checked = dashed.Checked;
         editMenu.DropDownItems.Add(dashedItem);
-        editMenu.DropDownItems.Add("선택 객체 복제", null, (_, _) => Editor?.DuplicateSelection());
-        editMenu.DropDownItems.Add("선택 객체 삭제", null, (_, _) => Editor?.DeleteSelection());
-        editMenu.DropDownItems.Add("클립보드 목록", null, (_, _) => { regionClipboard.Visible = !regionClipboard.Visible; relayout?.Invoke(); });
+        editMenu.DropDownItems.Add(UiText.DuplicateSelection, null, (_, _) => Editor?.DuplicateSelection());
+        editMenu.DropDownItems.Add(UiText.DeleteSelection, null, (_, _) => Editor?.DeleteSelection());
+        editMenu.DropDownItems.Add(UiText.ClipboardHistory, null, (_, _) => { regionClipboard.Visible = !regionClipboard.Visible; relayout?.Invoke(); });
         properties.Controls.Add(help);
         properties.Controls.AddRange([cropApply, cropCancel, effectLabel, effectStrength, cropSize]);
 
@@ -564,12 +570,12 @@ public sealed class MainForm : Form
             RestoreViewport();
             if (IsHandleCreated) BeginInvoke(new Action(RestoreViewport));
         }
-        var hint = new Label { Text = "도구를 고르고 캔버스에서 드래그해 주석을 추가하세요.", Dock = DockStyle.None, Height = 28, ForeColor = Color.FromArgb(100, 116, 139), TextAlign = ContentAlignment.MiddleCenter, Font = new Font("Segoe UI", 8) };
+        var hint = new Label { Text = UiText.ChooseAToolAndDragOn, Dock = DockStyle.None, Height = 28, ForeColor = Color.FromArgb(100, 116, 139), TextAlign = ContentAlignment.MiddleCenter, Font = new Font("Segoe UI", 8) };
         var workspace = new Panel { BackColor = Color.FromArgb(200, 224, 252) };
         var centerHost = new Panel { Dock = DockStyle.None, BackColor = Color.White };
-        var welcomeRegion = HeaderButton("영역 캡처", true);
-        var welcomeFull = HeaderButton("전체 화면", false);
-        var welcomeOpen = HeaderButton("이미지 열기", false);
+        var welcomeRegion = HeaderButton(UiText.CaptureRegion, true);
+        var welcomeFull = HeaderButton(UiText.FullScreen, false);
+        var welcomeOpen = HeaderButton(UiText.OpenImage, false);
         welcomeRegion.Click += (_, _) => _ = CaptureAsync(true);
         welcomeFull.Click += (_, _) => _ = CaptureAsync(false);
         welcomeOpen.Click += (_, _) => OpenImage();
@@ -617,31 +623,31 @@ public sealed class MainForm : Form
         DpiChanged += (_, _) =>
         {
             menuBar.ImageScalingSize = new Size(ScaleUi(20), ScaleUi(20));
-            settingsCommand.Size = new Size(ScaleUi(46), ScaleUi(38));
+            helpCommand.Size = settingsCommand.Size = new Size(ScaleUi(46), ScaleUi(38));
             menuBar.Padding = new Padding(ScaleUi(24), ScaleUi(2), 0, ScaleUi(2));
             bar.ImageScalingSize = new Size(ScaleUi(20), ScaleUi(20));
             bar.Padding = new Padding(ScaleUi(12), ScaleUi(2), ScaleUi(12), ScaleUi(2));
         };
-        var imageInfo = imageInfoStatus = new ToolStripStatusLabel { Image = infoIcon, DisplayStyle = ToolStripItemDisplayStyle.Image, AccessibleName = "이미지 정보" };
-        var dimensionsInfo = dimensionsStatus = new ToolStripStatusLabel { TextAlign = ContentAlignment.MiddleLeft, AccessibleName = "이미지 픽셀 크기" };
+        var imageInfo = imageInfoStatus = new ToolStripStatusLabel { Image = infoIcon, DisplayStyle = ToolStripItemDisplayStyle.Image, AccessibleName = UiText.ImageInfo };
+        var dimensionsInfo = dimensionsStatus = new ToolStripStatusLabel { TextAlign = ContentAlignment.MiddleLeft, AccessibleName = UiText.ImageDimensions };
         var metadataSeparator = imageMetadataSeparator = new ToolStripSeparator { AutoSize = false, Width = ScaleUi(1), Margin = new Padding(ScaleUi(16), ScaleUi(6), ScaleUi(16), ScaleUi(6)) };
-        var fileSizeInfo = fileSizeStatus = new ToolStripStatusLabel { TextAlign = ContentAlignment.MiddleLeft, AccessibleName = "파일 크기" };
+        var fileSizeInfo = fileSizeStatus = new ToolStripStatusLabel { TextAlign = ContentAlignment.MiddleLeft, AccessibleName = UiText.FileSize };
         bar.Items.AddRange([imageInfo, dimensionsInfo, metadataSeparator, fileSizeInfo, status]);
         documentStatusItems.AddRange([imageInfo, dimensionsInfo, metadataSeparator, fileSizeInfo]);
-        var zoomDown = new ToolStripButton { Image = zoomDownIcon, DisplayStyle = ToolStripItemDisplayStyle.Image, ToolTipText = "축소", AccessibleName = "축소", Margin = new Padding(ScaleUi(4), 0, ScaleUi(2), 0) };
+        var zoomDown = new ToolStripButton { Image = zoomDownIcon, DisplayStyle = ToolStripItemDisplayStyle.Image, ToolTipText = UiText.ZoomOut, AccessibleName = UiText.ZoomOut, Margin = new Padding(ScaleUi(4), 0, ScaleUi(2), 0) };
         zoomDown.Click += (_, _) => Zoom(.8f); bar.Items.Add(zoomDown); documentStatusItems.Add(zoomDown);
-        zoomIndicator = new ToolStripDropDownButton("100%") { DisplayStyle = ToolStripItemDisplayStyle.Text, AccessibleName = "확대 비율", Font = zoomFont, Margin = new Padding(ScaleUi(2), 0, ScaleUi(2), 0) };
+        zoomIndicator = new ToolStripDropDownButton("100%") { DisplayStyle = ToolStripItemDisplayStyle.Text, AccessibleName = UiText.ZoomLevel, Font = zoomFont, Margin = new Padding(ScaleUi(2), 0, ScaleUi(2), 0) };
         foreach (int percent in new[] { 25, 50, 75, 100, 125, 150, 200 })
             zoomIndicator.DropDownItems.Add($"{percent}%", null, (_, _) => { if (Editor is { } ed) Zoom(percent / 100f / ed.Document.Zoom); });
-        zoomIndicator.DropDownItems.Add("화면 맞춤", null, (_, _) => Fit());
+        zoomIndicator.DropDownItems.Add(UiText.FitToWindow, null, (_, _) => Fit());
         bar.Items.Add(zoomIndicator); documentStatusItems.Add(zoomIndicator);
-        var zoomUp = new ToolStripButton { Image = zoomUpIcon, DisplayStyle = ToolStripItemDisplayStyle.Image, ToolTipText = "확대", AccessibleName = "확대", Margin = new Padding(ScaleUi(2), 0, ScaleUi(8), 0) };
+        var zoomUp = new ToolStripButton { Image = zoomUpIcon, DisplayStyle = ToolStripItemDisplayStyle.Image, ToolTipText = UiText.ZoomIn, AccessibleName = UiText.ZoomIn, Margin = new Padding(ScaleUi(2), 0, ScaleUi(8), 0) };
         zoomUp.Click += (_, _) => Zoom(1.25f); bar.Items.Add(zoomUp); documentStatusItems.Add(zoomUp);
         bar.Items.Add(new ToolStripSeparator { AutoSize = false, Width = ScaleUi(1), Margin = new Padding(ScaleUi(12), ScaleUi(6), ScaleUi(12), ScaleUi(6)) });
-        var fullScreenButton = new ToolStripButton { Image = fullScreenIcon, DisplayStyle = ToolStripItemDisplayStyle.Image, ToolTipText = "전체 화면 (F11)", AccessibleName = "전체 화면" };
+        var fullScreenButton = new ToolStripButton { Image = fullScreenIcon, DisplayStyle = ToolStripItemDisplayStyle.Image, ToolTipText = UiText.FullScreenF11, AccessibleName = UiText.FullScreen };
         fullScreenButton.Click += (_, _) => ToggleFullScreen(); bar.Items.Add(fullScreenButton);
         var shell = new Panel { Dock = DockStyle.Fill, BackColor = Color.White };
-        shell.Controls.Add(workspace); shell.Controls.Add(bar); shell.Controls.Add(hint); shell.Controls.Add(ribbonPanel); shell.Controls.Add(header); shell.Controls.Add(gallery);
+        shell.Controls.Add(workspace); shell.Controls.Add(bar); shell.Controls.Add(hint); shell.Controls.Add(header); shell.Controls.Add(gallery);
         gallery.DocumentSelected += document =>
         {
             Editor?.FinishTextEdit();
@@ -652,86 +658,59 @@ public sealed class MainForm : Form
             settings.ShowGallery = false;
             relayout?.Invoke(); RefreshStatus();
             try { SettingsService.Save(settings); }
-            catch (Exception e) { status.Text = "갤러리를 닫았습니다. 표시 설정 저장 실패: " + e.Message; }
+            catch (Exception e) { status.Text = UiText.GalleryClosedCouldNotSaveSettings + e.Message; }
         };
-        // Keep file commands in the compact strip; drawing properties stay between annotation and image tools.
-        foreach (Control command in ribbon.Controls.Cast<Control>().ToArray())
-        {
-            ribbon.Controls.Remove(command);
-            headerActions.Controls.Add(command);
-        }
         int effectsIndex = headerActions.Controls.GetChildIndex(effectsGroup.Parent!);
         headerActions.Controls.Add(propertyPalette); headerActions.Controls.SetChildIndex(propertyPalette, effectsIndex);
         headerActions.Controls.Add(sizeGroup.Parent!); headerActions.Controls.SetChildIndex(sizeGroup.Parent!, effectsIndex + 1);
-        var toolTitles = ribbonToolButtons.ToDictionary(item => item.Button, item => item.Button.Text);
-        var headerTitles = headerActions.Controls.OfType<ChromeButton>().ToDictionary(button => button, button => (button.Text, button.Width));
+        var headerWidths = headerActions.Controls.OfType<ChromeButton>().ToDictionary(button => button, button => button.Width);
         foreach (var button in headerActions.Controls.OfType<ChromeButton>()) button.BackColor = toolbarCard.BackColor;
         headerActions.BackColor = toolbarCard.BackColor;
-        var toolbarOrder = headerActions.Controls.Cast<Control>().ToArray();
-        var toolbarGroups = new[] { editGroup.Parent!, propertyPalette, sizeGroup.Parent!, effectsGroup.Parent!, cropGroup.Parent!, regionGroup.Parent! };
         var toolbarSeparators = headerActions.Controls.OfType<Panel>().Where(panel => panel.Width == 1).ToArray();
         var sizedGroups = new[] { editGroup, sizeGroup, effectsGroup, cropGroup, regionGroup };
-        bool groupsInLeftRail = false;
         void LayoutShell()
         {
             int w = shell.ClientSize.Width, h = shell.ClientSize.Height;
-            bool leftTools = settings.ShowToolbar && settings.ToolbarPosition == "Left" && tabs.TabCount > 0;
             bool compact = false;
             resizeTool.Visible = true;
-            if (leftTools != groupsInLeftRail)
-            {
-                foreach (var group in toolbarGroups)
-                {
-                    group.Parent?.Controls.Remove(group);
-                    (leftTools ? ribbon : headerActions).Controls.Add(group);
-                }
-                if (!leftTools)
-                {
-                    for (int index = 0; index < toolbarOrder.Length; index++)
-                        headerActions.Controls.SetChildIndex(toolbarOrder[index], index);
-                }
-                groupsInLeftRail = leftTools;
-            }
-            foreach (var separator in toolbarSeparators) separator.Visible = !leftTools;
             void SizeToolbar()
             {
                 foreach (var (button, _) in ribbonToolButtons)
                 {
-                    button.Text = leftTools || compact ? "" : toolTitles[button];
-                    button.Height = ScaleUi(compact && !leftTools ? 52 : 76);
-                    button.Width = leftTools || compact ? ScaleUi(44) : ScaleUi(60);
+                    button.Text = compact ? "" : button.AccessibleName;
+                    button.Height = ScaleUi(compact ? 52 : 76);
+                    button.Width = compact ? ScaleUi(44) : ScaleUi(60);
                 }
                 foreach (var button in new[] { rotateTool, cropTool, mosaicTool, blurTool, resizeTool, regionCopy, regionPaste, clipboardToggle })
                 {
                     button.IconSize = 24; button.Font = toolbarLabelFont;
-                    button.Height = ScaleUi(compact && !leftTools ? 52 : 76);
+                    button.Height = ScaleUi(compact ? 52 : 76);
                     if (button != clipboardToggle)
-                        button.Text = leftTools || compact ? "" : button == rotateTool ? "90° 회전" : button == cropTool ? "자르기" : button == mosaicTool ? "모자이크" : button == blurTool ? "블러" : button == resizeTool ? "크기 조절" : button == regionPaste ? "붙여넣기" : "영역 복사";
-                    button.Width = leftTools || compact ? ScaleUi(44) : ScaleUi(68);
+                        button.Text = compact ? "" : button == rotateTool ? UiText.Rotate : button == cropTool ? UiText.Crop : button == mosaicTool ? UiText.Mosaic : button == blurTool ? UiText.Blur : button == resizeTool ? UiText.Resize : button == regionPaste ? UiText.Paste : UiText.CopyArea;
+                    button.Width = compact ? ScaleUi(44) : ScaleUi(68);
                 }
-                sizeButton.Text = "크기";
+                sizeButton.Text = UiText.Size;
                 sizeButton.Width = ScaleUi(58);
-                sizeButton.Height = ScaleUi(compact && !leftTools ? 52 : 76);
-                foreach (var pair in headerTitles)
+                sizeButton.Height = ScaleUi(compact ? 52 : 76);
+                foreach (var pair in headerWidths)
                 {
                     var button = pair.Key;
-                    var originalHeader = pair.Value;
                     if (!button.IconAboveText || button.Parent != headerActions) continue;
                     button.IconSize = 24;
-                    button.Text = originalHeader.Text;
-                    button.Height = ScaleUi(compact && !leftTools ? 52 : 78);
-                    button.Width = ScaleUi(originalHeader.Width);
+                    button.Text = button.AccessibleName;
+                    button.Height = ScaleUi(compact ? 52 : 78);
+                    button.Width = ScaleUi(pair.Value);
                     if (button != newButton) button.Font = toolbarLabelFont;
                 }
                 foreach (var group in sizedGroups)
                 {
-                    group.Parent!.Height = leftTools ? group == editGroup ? ScaleUi(240) : ScaleUi(94) : ScaleUi(compact ? 52 : 76);
+                    group.Parent!.Height = ScaleUi(compact ? 52 : 76);
                     // Ancestors are hidden during capture; calculate intrinsic widths regardless of visibility.
-                    group.Parent.Width = leftTools ? 156 : group.Padding.Horizontal + group.Controls.Cast<Control>()
+                    group.Parent.Width = group.Padding.Horizontal + group.Controls.Cast<Control>()
                         .Where(control => control != clipboardToggle && control != regionPaste && control != rotateTool)
                         .Sum(control => control.Width + control.Margin.Horizontal) + ScaleUi(4);
-                    group.Width = leftTools ? ScaleUi(150) : group.Parent.Width;
-                    group.WrapContents = leftTools; group.AutoScroll = false;
+                    group.Width = group.Parent.Width;
+                    group.WrapContents = false; group.AutoScroll = false;
                 }
             }
             regionPaste.Visible = false; clipboardToggle.Visible = false; rotateTool.Visible = false;
@@ -756,7 +735,7 @@ public sealed class MainForm : Form
             foreach (var group in sizedGroups)
                 foreach (Control child in group.Controls)
                     if (child != clipboardToggle) child.Height = ScaleUi(76);
-            headerActions.SuspendLayout(); ribbon.SuspendLayout();
+            headerActions.SuspendLayout();
             foreach (var group in sizedGroups) group.SuspendLayout();
             try
             {
@@ -764,7 +743,7 @@ public sealed class MainForm : Form
                 int requiredWidth = headerActions.Controls.Cast<Control>()
                     .Where(control => control != captureOptions || control.Visible)
                     .Sum(control => control.Width + control.Margin.Horizontal) + ScaleUi(32);
-                compact = !leftTools && requiredWidth > w;
+                compact = requiredWidth > w;
                 propertyPalette.Height = ScaleUi(compact ? 52 : 76);
                 colorGroup.Height = propertyPalette.Height;
                 captureOptions.Height = ScaleUi(compact ? 52 : 76);
@@ -773,23 +752,17 @@ public sealed class MainForm : Form
             finally
             {
                 foreach (var group in sizedGroups) group.ResumeLayout(true);
-                ribbon.ResumeLayout(true); headerActions.ResumeLayout(true);
+                headerActions.ResumeLayout(true);
             }
-            ribbon.FlowDirection = leftTools ? FlowDirection.TopDown : FlowDirection.LeftToRight;
-            ribbon.WrapContents = false;
-            ribbon.AutoScroll = leftTools;
-            ribbon.Padding = Padding.Empty;
             headerActions.PerformLayout();
-            ribbon.PerformLayout();
             headerActions.WrapContents = false;
-            headerActions.AutoScroll = compact && !leftTools;
+            headerActions.AutoScroll = compact;
             int toolbarHeight = settings.ShowToolbar ? ScaleUi(compact ? 118 : 144) : ScaleUi(42);
             int statusHeight = settings.ShowStatusBar ? ScaleUi(44) : 0;
             bar.Visible = settings.ShowStatusBar; toolbarCard.Visible = settings.ShowToolbar;
             int galleryHeight = settings.ShowGallery && tabs.TabCount > 0 ? ScaleUi(112) : 0;
             gallery.Visible = galleryHeight > 0;
 
-            ribbonPanel.Visible = leftTools;
 
             hint.Visible = false;
             header.Bounds = new Rectangle(0, 0, w, toolbarHeight);
@@ -797,12 +770,7 @@ public sealed class MainForm : Form
             int toolbarCardHeight = ScaleUi(compact ? 76 : 102);
             toolbarCard.Bounds = new Rectangle(0, ScaleUi(42), w, toolbarCardHeight);
             headerActions.Bounds = new Rectangle(ScaleUi(24), ScaleUi(compact ? 4 : 12), Math.Max(0, toolbarCard.ClientSize.Width - ScaleUi(32)), ScaleUi(compact ? 72 : 88));
-            ribbonPanel.Bounds = leftTools
-                ? new Rectangle(0, toolbarHeight, ScaleUi(164), Math.Max(0, h - toolbarHeight - statusHeight - galleryHeight))
-                : Rectangle.Empty;
-            workspace.Bounds = leftTools
-                ? new Rectangle(ScaleUi(164), toolbarHeight, Math.Max(0, w - ScaleUi(164)), Math.Max(0, h - toolbarHeight - statusHeight - galleryHeight))
-                : new Rectangle(0, toolbarHeight, w, Math.Max(0, h - toolbarHeight - statusHeight - galleryHeight));
+            workspace.Bounds = new Rectangle(0, toolbarHeight, w, Math.Max(0, h - toolbarHeight - statusHeight - galleryHeight));
             gallery.Bounds = new Rectangle(0, Math.Max(0, h - statusHeight - galleryHeight), w, galleryHeight);
             bar.Bounds = new Rectangle(0, Math.Max(0, h - statusHeight), w, statusHeight);
             centerHost.Bounds = workspace.ClientRectangle;
@@ -922,19 +890,45 @@ public sealed class MainForm : Form
         LayoutWindow();
         tabs.SelectedIndexChanged += (_, _) => { RefreshStatus(); relayout?.Invoke(); };
         var menu = new ContextMenuStrip();
-        menu.Items.Add("딤픽 열기", null, (_, _) => Restore());
-        menu.Items.Add("영역 캡처", null, (_, _) => _ = CaptureAsync(true));
-        menu.Items.Add("전체 캡처", null, (_, _) => _ = CaptureAsync(false));
-        menu.Items.Add("끝내기", null, (_, _) => { exiting = true; Close(); });
-        tray = new NotifyIcon { Icon = Icon, Text = "딤픽", Visible = !managedTray, ContextMenuStrip = menu };
+        menu.Items.Add(UiText.OpenDIMPIK, null, (_, _) => Restore());
+        menu.Items.Add(UiText.CaptureRegion, null, (_, _) => _ = CaptureAsync(true));
+        menu.Items.Add(UiText.CaptureFullScreen, null, (_, _) => _ = CaptureAsync(false));
+        menu.Items.Add(UiText.Exit, null, (_, _) => { exiting = true; Close(); });
+        tray = new NotifyIcon { Icon = Icon, Text = UiText.DIMPIK, Visible = !managedTray, ContextMenuStrip = menu };
         tray.DoubleClick += (_, _) => Restore();
+        var bindings = new LanguageBindings();
+        foreach (var root in new Control[] { this, properties, shapePanel, captureMenu, menu })
+            bindings.Capture(root, tips);
+        changeLanguage = preference =>
+        {
+            if (!UiText.Initialize(preference)) return;
+            SuspendLayout();
+            try
+            {
+                bindings.Apply();
+                Text = version == null ? UiText.DIMPIK : UiText.Format(UiText.VersionTitle, version.ToString(3));
+                tabStrip.RefreshLanguage();
+                foreach (var choice in shapeChoices.Values)
+                    choice.AccessibleName = tips.GetToolTip(choice) + UiText.ShapeLabel;
+                foreach (var chip in swatches)
+                    chip.AccessibleName = UiText.Format(UiText.SwatchName, chip.SwatchColor.R, chip.SwatchColor.G, chip.SwatchColor.B);
+                foreach (TabPage page in tabs.TabPages)
+                    foreach (var ruler in page.Controls.OfType<CanvasRuler>())
+                        ruler.AccessibleName = ruler.Vertical ? UiText.VerticalRulerPx : UiText.HorizontalRulerPx;
+                tray.Text = UiText.DIMPIK;
+                if (managedTray) LanguageBindings.NotifyTray(preference);
+                RefreshStatus();
+                relayout?.Invoke();
+            }
+            finally { ResumeLayout(true); }
+        };
         hotkeys = new GlobalHotkeyService(Handle);
         initializeStartup = () =>
         {
             if (startupInitialized) return;
             startupInitialized = true;
             bool region = hotkeys.Set(1, settings.RegionHotkey), full = hotkeys.Set(2, settings.FullscreenHotkey);
-            status.Text = region && full ? "영역 또는 전체 화면을 캡처하세요." : "일부 전역 단축키를 등록하지 못했습니다. 설정에서 변경하세요.";
+            status.Text = region && full ? UiText.CaptureARegionOrTheFull : UiText.SomeGlobalShortcutsAreUnavailableChange;
             if (managedTray) BeginInvoke(new Action(() =>
             {
                 Guard(() =>
@@ -979,7 +973,7 @@ public sealed class MainForm : Form
                         var scroll = page.Controls.OfType<Panel>().Single().AutoScrollPosition; return new Point(-scroll.X, -scroll.Y);
                     }).ToList(), tabs.SelectedIndex);
                 }
-                catch (Exception error) { e.Cancel = true; status.Text = "편집 상태 보관 실패: " + error.Message; }
+                catch (Exception error) { e.Cancel = true; status.Text = UiText.CouldNotSaveYourSession + error.Message; }
             }
         };
         FormClosed += (_, _) => { hotkeys.Dispose(); tray.Dispose(); menu.Dispose(); tips.Dispose(); toolOptions.Dispose(); foreach (TabPage page in tabs.TabPages) Document(page).Dispose(); };
@@ -998,15 +992,15 @@ public sealed class MainForm : Form
     }
     private static Button HeaderButton(string title, bool primary)
     {
-        return new ChromeButton { Text = title, IconKey = title switch { "새 캡처" or "영역 캡처" => "capture", "전체 화면" => "monitor", "열기" or "이미지 열기" => "open", "저장" => "save", "복사" => "copy", "실행 취소" => "undo", _ => "" }, Primary = primary, Width = primary ? 128 : 92, Height = 36, BackColor = primary ? Color.FromArgb(37, 99, 235) : Color.FromArgb(245, 247, 250), ForeColor = Color.FromArgb(51, 65, 85), Font = new Font("Segoe UI", 9, FontStyle.Bold), Margin = new Padding(6, 0, 0, 0), AccessibleName = title };
+        return new ChromeButton { Text = title, IconKey = title switch { _ when title == UiText.Capture || title == UiText.CaptureRegion => "capture", _ when title == UiText.FullScreen => "monitor", _ when title == UiText.OpenLabel || title == UiText.OpenImage => "open", _ when title == UiText.Save => "save", _ when title == UiText.Copy => "copy", _ when title == UiText.Undo => "undo", _ => "" }, Primary = primary, Width = primary ? 128 : 92, Height = 36, BackColor = primary ? Color.FromArgb(37, 99, 235) : Color.FromArgb(245, 247, 250), ForeColor = Color.FromArgb(51, 65, 85), Font = new Font("Segoe UI", 9, FontStyle.Bold), Margin = new Padding(6, 0, 0, 0), AccessibleName = title };
     }
     private Button AddHeaderCommand(FlowLayoutPanel strip, string title, Action action)
     {
         var button = HeaderButton(title, false);
         button.Width = 64; button.Height = 76; button.BackColor = Color.White; button.Margin = new Padding(1, 0, 1, 0);
-        if (button is ChromeButton chrome) { chrome.IconAboveText = true; chrome.IconKey = title switch { "열기" => "open", "저장" => "save", "복사" => "copy", "실행 취소" => "undo", "다시 실행" => "redo", _ => "" }; }
+        if (button is ChromeButton chrome) { chrome.IconAboveText = true; chrome.IconKey = title switch { _ when title == UiText.OpenLabel => "open", _ when title == UiText.Save => "save", _ when title == UiText.Copy => "copy", _ when title == UiText.Undo => "undo", _ when title == UiText.Redo => "redo", _ => "" }; }
         button.AccessibleName = title;
-        button.Click += (_, _) => action(); strip.Controls.Add(button); tips.SetToolTip(button, title switch { "저장" => "저장 (Ctrl+S)", "복사" => "합성 이미지 복사 (Ctrl+C)", "실행 취소" => "실행 취소 (Ctrl+Z)", "다시 실행" => "다시 실행 (Ctrl+Y)", _ => title }); return button;
+        button.Click += (_, _) => action(); strip.Controls.Add(button); tips.SetToolTip(button, title switch { _ when title == UiText.Save => UiText.SaveCtrlS, _ when title == UiText.Copy => UiText.CopyCompositeImageCtrlC, _ when title == UiText.Undo => UiText.UndoCtrlZ, _ when title == UiText.Redo => UiText.RedoCtrlY, _ => title }); return button;
     }
     private void UpdateRibbonSelection()
     {
@@ -1021,7 +1015,7 @@ public sealed class MainForm : Form
     }
     private static CaptureDocument Document(TabPage page) => (CaptureDocument)page.Tag!;
     private void Restore() { Show(); if (WindowState == FormWindowState.Minimized) WindowState = FormWindowState.Normal; Activate(); }
-    private void Guard(Action action) { try { action(); } catch (Exception e) { if (captureOnlyStartup && !Visible) Restore(); status.Text = $"작업 실패: {e.Message}"; } }
+    private void Guard(Action action) { try { action(); } catch (Exception e) { if (captureOnlyStartup && !Visible) Restore(); status.Text = UiText.Format(UiText.ActionFailed, e.Message); } }
     private async Task CaptureAsync(bool region)
     {
         if (capturing || !Enabled || OwnedForms.Any(form => form.Visible)) return;
@@ -1041,7 +1035,7 @@ public sealed class MainForm : Form
             if (settings.AutoCopy) CopyImage();
             AutoSaveCapture(Editor!.Document);
         }
-        catch (Exception e) { Restore(); status.Text = $"캡처 실패: {e.Message}"; }
+        catch (Exception e) { Restore(); status.Text = UiText.Format(UiText.CaptureFailed, e.Message); }
         finally
         {
             capturing = false;
@@ -1058,9 +1052,9 @@ public sealed class MainForm : Form
             string path = AutoSaveService.SaveOriginal(document, settings.AutoSaveFolder);
             document.Saved();
             RefreshStatus();
-            status.Text = "원본 자동 저장: " + path;
+            status.Text = UiText.OriginalSavedTo + path;
         }
-        catch (Exception e) { status.Text = "자동 저장 실패 (캡처는 탭에 유지됩니다): " + e.Message; }
+        catch (Exception e) { status.Text = UiText.AutoSaveFailedTheCaptureRemains + e.Message; }
     }
     private void AddDocument(Bitmap image) => AddNamedDocument(image, null);
     private void AddNamedDocument(Bitmap image, string? displayName)
@@ -1104,7 +1098,7 @@ public sealed class MainForm : Form
     }
     private void OpenImage() => Guard(() =>
     {
-        using var dialog = new OpenFileDialog { Filter = "이미지|*.png;*.jpg;*.jpeg;*.bmp" };
+        using var dialog = new OpenFileDialog { Filter = UiText.ImagesPngJpgJpegBmp };
         if (dialog.ShowDialog(this) != DialogResult.OK) return;
         AddNamedDocument(ImageSafety.LoadFile(dialog.FileName), Path.GetFileName(dialog.FileName));
     });
@@ -1115,7 +1109,7 @@ public sealed class MainForm : Form
         var document = editor.Document; string? path = document.SavePath;
         if (path == null)
         {
-            using var dialog = new SaveFileDialog { Filter = "PNG 이미지|*.png", FileName = document.Name, DefaultExt = "png", OverwritePrompt = true };
+            using var dialog = new SaveFileDialog { Filter = UiText.PNGImagePng, FileName = document.Name, DefaultExt = "png", OverwritePrompt = true };
             if (dialog.ShowDialog(this) != DialogResult.OK) return false;
             path = dialog.FileName;
         }
@@ -1124,19 +1118,19 @@ public sealed class MainForm : Form
             using var image = document.Compose(); image.Save(path, System.Drawing.Imaging.ImageFormat.Png);
             document.SavePath = path; document.Rename(Path.GetFileName(path)); document.Saved(); RefreshStatus(); tabs.Invalidate(); return true;
         }
-        catch (Exception e) { status.Text = $"저장 실패: {e.Message}"; return false; }
+        catch (Exception e) { status.Text = UiText.Format(UiText.SaveFailed, e.Message); return false; }
     }
     private void CopyRegion() => Guard(() =>
     {
         if (Editor is not { } editor) return;
         editor.FinishTextEdit();
-        if (!editor.CanApplyCrop) { status.Text = "영역 복사를 누르고 복사할 범위를 드래그하세요."; return; }
+        if (!editor.CanApplyCrop) { status.Text = UiText.ClickCopyAreaAndDragTo; return; }
         if (clipboard.CopyRegion(editor.Document, editor.CropBounds))
         {
             using var image = Clipboard.GetImage();
             if (image != null) regionClipboard.ShowSnapshot(image);
             editor.CancelCrop(); relayout?.Invoke();
-            status.Text = "영역을 복사했습니다. 다른 탭에서 Ctrl+V로 붙여넣으세요.";
+            status.Text = UiText.AreaCopiedPressCtrlVIn;
         }
     });
     private void PrintImage() => Guard(() =>
@@ -1150,12 +1144,12 @@ public sealed class MainForm : Form
     {
         if (Editor is not { } editor) return;
         var document = editor.Document;
-        MessageBox.Show(this, $"이름: {document.Name}\n크기: {document.CanvasSize.Width} × {document.CanvasSize.Height} px", "이미지 속성", MessageBoxButtons.OK, MessageBoxIcon.Information);
+        MessageBox.Show(this, UiText.Format(UiText.ImageDetails, document.Name, document.CanvasSize.Width, document.CanvasSize.Height), UiText.ImageProperties, MessageBoxButtons.OK, MessageBoxIcon.Information);
     }
 
     private void CutFromMenu() => Guard(() =>
     {
-        if (Editor is not { } editor || editor.Selected == null) { status.Text = "잘라낼 주석을 선택하세요."; return; }
+        if (Editor is not { } editor || editor.Selected == null) { status.Text = UiText.SelectAnAnnotationToCut; return; }
         clipboard.CopyAnnotations(editor.Document, true);
         menuAnnotationClipboard = true; menuClipboardSequence = GetClipboardSequenceNumber();
         copiedAnnotationSource = editor.Document; annotationPasteCount = 0;
@@ -1169,7 +1163,7 @@ public sealed class MainForm : Form
         clipboard.CopyAnnotations(editor.Document, true);
         menuAnnotationClipboard = true; menuClipboardSequence = GetClipboardSequenceNumber();
         copiedAnnotationSource = editor.Document; annotationPasteCount = 0;
-        status.Text = "선택 주석을 복사했습니다.";
+        status.Text = UiText.AnnotationCopied;
     });
 
     private void PasteFromMenu() => Guard(() =>
@@ -1180,7 +1174,7 @@ public sealed class MainForm : Form
             float offset = ReferenceEquals(copiedAnnotationSource, editor.Document) ? 12 * ++annotationPasteCount : 0;
             clipboard.Paste(editor.Document, selectPasted: true, offset: offset);
             editor.Tool = null; editor.NotifyEdit(); RefreshStatus();
-            status.Text = "복사한 주석을 붙여넣었습니다.";
+            status.Text = UiText.AnnotationPasted;
         }
         else { menuAnnotationClipboard = false; PasteImage(); }
     });
@@ -1189,7 +1183,7 @@ public sealed class MainForm : Form
     {
         if (Editor is not { } editor) return;
         editor.FinishTextEdit();
-        if (!clipboard.PasteImage(editor.Document)) { status.Text = "클립보드에 이미지가 없습니다."; return; }
+        if (!clipboard.PasteImage(editor.Document)) { status.Text = UiText.NoImageOnTheClipboard; return; }
         editor.CancelCrop(); editor.Tool = null; editor.NotifyEdit(); RefreshStatus();
     });
     private void CopyImage() => Guard(() =>
@@ -1197,7 +1191,7 @@ public sealed class MainForm : Form
         if (Editor == null) return;
         Editor.FinishTextEdit();
         clipboard.CopyImage(Editor.Document);
-        status.Text = "✓ 캡처 이미지가 클립보드에 복사되었습니다. Ctrl+V로 붙여넣으세요.";
+        status.Text = UiText.CaptureCopiedPressCtrlVTo;
     });
     private void Undo()
     {
@@ -1235,19 +1229,19 @@ public sealed class MainForm : Form
     private void ResizeImage()
     {
         if (Editor is not { } editor) return;
-        using var dialog = new Form { Text = "캔버스 / 이미지 크기 조절", FormBorderStyle = FormBorderStyle.FixedDialog, StartPosition = FormStartPosition.CenterParent, ClientSize = new Size(320, 200), MinimizeBox = false, MaximizeBox = false, ShowInTaskbar = false };
+        using var dialog = new Form { Text = UiText.ResizeCanvasOrImage, FormBorderStyle = FormBorderStyle.FixedDialog, StartPosition = FormStartPosition.CenterParent, ClientSize = new Size(320, 200), MinimizeBox = false, MaximizeBox = false, ShowInTaskbar = false };
         var original = editor.Document.CanvasSize;
         var widthInput = new NumericUpDown { Minimum = 1, Maximum = 32768, Value = original.Width, Location = new Point(105, 18), Width = 150 };
         var heightInput = new NumericUpDown { Minimum = 1, Maximum = 32768, Value = original.Height, Location = new Point(105, 52), Width = 150 };
-        var canvasMode = new CheckBox { Text = "캔버스만 조절 (이미지 크기 유지)", AutoSize = true, Location = new Point(18, 84) };
-        var keepRatio = new CheckBox { Text = "이미지 비율 유지", Checked = false, AutoSize = true, Location = new Point(18, 108) };
+        var canvasMode = new CheckBox { Text = UiText.ResizeCanvasOnlyKeepImageSize, AutoSize = true, Location = new Point(18, 84) };
+        var keepRatio = new CheckBox { Text = UiText.KeepAspectRatio, Checked = false, AutoSize = true, Location = new Point(18, 108) };
         canvasMode.CheckedChanged += (_, _) => keepRatio.Enabled = !canvasMode.Checked;
         bool updating = false;
         widthInput.ValueChanged += (_, _) => { if (!updating && keepRatio.Checked) { updating = true; heightInput.Value = Numeric.Clamp(Math.Round(widthInput.Value * original.Height / original.Width), 1, 32768); updating = false; } };
         heightInput.ValueChanged += (_, _) => { if (!updating && keepRatio.Checked) { updating = true; widthInput.Value = Numeric.Clamp(Math.Round(heightInput.Value * original.Width / original.Height), 1, 32768); updating = false; } };
-        var apply = new Button { Text = "적용", DialogResult = DialogResult.OK, Location = new Point(151, 156), Size = new Size(72, 28) };
-        var cancel = new Button { Text = "취소", DialogResult = DialogResult.Cancel, Location = new Point(229, 156), Size = new Size(72, 28) };
-        dialog.Controls.AddRange([new Label { Text = "너비 (px)", AutoSize = true, Location = new Point(18, 21) }, new Label { Text = "높이 (px)", AutoSize = true, Location = new Point(18, 55) }, widthInput, heightInput, canvasMode, keepRatio, apply, cancel]);
+        var apply = new Button { Text = UiText.Apply, DialogResult = DialogResult.OK, Location = new Point(151, 156), Size = new Size(72, 28) };
+        var cancel = new Button { Text = UiText.Cancel, DialogResult = DialogResult.Cancel, Location = new Point(229, 156), Size = new Size(72, 28) };
+        dialog.Controls.AddRange([new Label { Text = UiText.WidthPx, AutoSize = true, Location = new Point(18, 21) }, new Label { Text = UiText.HeightPx, AutoSize = true, Location = new Point(18, 55) }, widthInput, heightInput, canvasMode, keepRatio, apply, cancel]);
         dialog.AcceptButton = apply; dialog.CancelButton = cancel;
         if (dialog.ShowDialog(this) != DialogResult.OK) return;
         Guard(() =>
@@ -1280,7 +1274,7 @@ public sealed class MainForm : Form
         tabs.SelectedIndex = index; var page = tabs.TabPages[index]; var document = Document(page);
         if (confirmSave && document.Dirty)
         {
-            var answer = MessageBox.Show(this, $"{document.Name}\n변경 내용을 저장할까요?\n예: 저장 / 아니요: 저장 안 함", "DIMPIK", MessageBoxButtons.YesNoCancel, MessageBoxIcon.Question);
+            var answer = MessageBox.Show(this, UiText.Format(UiText.SavePrompt, document.Name), "DIMPIK", MessageBoxButtons.YesNoCancel, MessageBoxIcon.Question);
             if (answer == DialogResult.Cancel || (answer == DialogResult.Yes && !Save())) return false;
         }
         tabs.TabPages.Remove(page); page.Dispose(); document.Dispose();
@@ -1345,10 +1339,10 @@ public sealed class MainForm : Form
         if (Editor is { } e)
         {
             dimensionsStatus.Text = $"{e.Document.CanvasSize.Width} × {e.Document.CanvasSize.Height} px";
-            fileSizeStatus.Text = $"파일 크기: {FormatFileSize(GetPngByteSize(e.Document))}";
+            fileSizeStatus.Text = UiText.Format(UiText.FileSizeValue, FormatFileSize(GetPngByteSize(e.Document)));
             status.Text = string.Empty;
         }
-        else status.Text = "영역 또는 전체 화면을 캡처하세요.";
+        else status.Text = UiText.CaptureARegionOrTheFull;
         if (zoomIndicator != null) zoomIndicator.Text = Editor is { } current ? $"{current.Document.Zoom:P0}" : "100%";
         foreach (var action in documentActions) action.Enabled = Editor != null;
         if (undoButton != null) undoButton.Enabled = Editor?.Document.CanUndo == true;
@@ -1359,17 +1353,17 @@ public sealed class MainForm : Form
         {
             selectedLabel.Text = (selected?.Kind ?? Editor?.Tool) switch
             {
-                AnnotationKind.Arrow => "화살표",
-                AnnotationKind.Rectangle => "사각형",
-                AnnotationKind.Ellipse => "원",
-                AnnotationKind.RoundedRectangle => "둥근 사각형",
-                AnnotationKind.Line => "직선",
-                AnnotationKind.Triangle => "삼각형",
-                AnnotationKind.Text => "텍스트",
-                AnnotationKind.Number => "번호",
-                AnnotationKind.Highlight => "형광펜",
-                AnnotationKind.Image => "이미지",
-                _ => "선택"
+                AnnotationKind.Arrow => UiText.Arrow,
+                AnnotationKind.Rectangle => UiText.Rectangle,
+                AnnotationKind.Ellipse => UiText.Ellipse,
+                AnnotationKind.RoundedRectangle => UiText.RoundedRectangle,
+                AnnotationKind.Line => UiText.Line,
+                AnnotationKind.Triangle => UiText.Triangle,
+                AnnotationKind.Text => UiText.Text,
+                AnnotationKind.Number => UiText.Number,
+                AnnotationKind.Highlight => UiText.Marker,
+                AnnotationKind.Image => UiText.Image,
+                _ => UiText.Select
             };
         }
         if (Editor is { } activeEditor)
@@ -1409,7 +1403,9 @@ public sealed class MainForm : Form
     private void Configure()
     {
         using var dialog = new OptionsForm(settings, ApplyOptions, hotkeys.CheckAvailability, StartupService.Available ? StartupService.Enabled : null, StartupService.SetEnabled);
-        dialog.ShowDialog(this);
+        dialog.PreviewLanguage += changeLanguage;
+        try { dialog.ShowDialog(this); }
+        finally { changeLanguage(settings.Language); }
     }
     private void OpenSettings()
     {
@@ -1420,7 +1416,7 @@ public sealed class MainForm : Form
             BeginInvoke(new Action(() =>
             {
                 try { Configure(); }
-                catch (Exception error) { status.Text = "설정을 열지 못했습니다: " + error.Message; }
+                catch (Exception error) { status.Text = UiText.CouldNotOpenSettings + error.Message; }
                 finally { openingSettings = false; }
             }));
         }
@@ -1463,7 +1459,7 @@ public sealed class MainForm : Form
             {
                 hotkeys.Dispose();
                 bool r = hotkeys.Set(1, oldRegion), f = hotkeys.Set(2, oldFull);
-                return r && f ? "단축키 등록에 실패해 기존 키로 복원했습니다. 다른 키를 지정하세요." : "단축키 등록과 일부 복원에 실패했습니다. 다른 키를 지정하세요.";
+                return r && f ? UiText.ShortcutRegistrationFailedPreviousKeysRestored : UiText.SomeShortcutsCouldNotBeRestored;
             }
         }
         try { SettingsService.Save(updated); }
@@ -1471,13 +1467,15 @@ public sealed class MainForm : Form
         {
             bool restored = true;
             if (changed) { hotkeys.Dispose(); bool r = hotkeys.Set(1, oldRegion), f = hotkeys.Set(2, oldFull); restored = r && f; }
-            return "설정 저장 실패: " + e.Message + (restored ? "" : " · 단축키 복원도 실패했습니다.");
+            return UiText.CouldNotSaveSettings + e.Message + (restored ? "" : UiText.CouldNotRestoreShortcuts);
         }
         settings.RegionHotkey = updated.RegionHotkey; settings.FullscreenHotkey = updated.FullscreenHotkey;
+        settings.Language = updated.Language;
+        changeLanguage(settings.Language);
         settings.NewCaptureSelectRegion = updated.NewCaptureSelectRegion; settings.AutoCopy = updated.AutoCopy;
         settings.AutoSave = updated.AutoSave; settings.AutoSaveFolder = updated.AutoSaveFolder;
         settings.ShowGallery = updated.ShowGallery; settings.ShowRulers = updated.ShowRulers; settings.ShowGrid = updated.ShowGrid;
-        settings.ShowStatusBar = updated.ShowStatusBar; settings.ShowToolbar = updated.ShowToolbar; settings.ToolbarPosition = updated.ToolbarPosition;
+        settings.ShowStatusBar = updated.ShowStatusBar; settings.ShowToolbar = updated.ShowToolbar;
         relayout?.Invoke(); RefreshStatus();
         return null;
     }
@@ -1610,7 +1608,7 @@ public sealed class MainForm : Form
             case Keys.Control | Keys.Shift | Keys.C: menuAnnotationClipboard = false; if (Editor != null) clipboard.CopyAnnotations(Editor.Document, false); return true;
             case Keys.Control | Keys.Alt | Keys.C:
                 if (Editor?.CropMode == true) { CopyRegion(); return true; }
-                menuAnnotationClipboard = false; if (Editor != null) { clipboard.CopyAnnotations(Editor.Document, true); status.Text = Editor.Document.Selection == null ? "먼저 주석을 선택하세요." : "선택 주석을 복사했습니다."; } return true;
+                menuAnnotationClipboard = false; if (Editor != null) { clipboard.CopyAnnotations(Editor.Document, true); status.Text = Editor.Document.Selection == null ? UiText.SelectAnAnnotationFirst : UiText.AnnotationCopied; } return true;
             case Keys.Control | Keys.Shift | Keys.V: if (Editor != null) { clipboard.Paste(Editor.Document); Editor.Invalidate(); RefreshStatus(); } return true;
         }
         return base.ProcessCmdKey(ref msg, keyData);

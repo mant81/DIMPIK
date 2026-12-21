@@ -17,9 +17,9 @@ internal sealed class EditorTitleBar : Panel
         Height = 32;
         DoubleBuffered = true;
         SetStyle(ControlStyles.StandardClick | ControlStyles.StandardDoubleClick, true);
-        var version = typeof(EditorTitleBar).Assembly.GetName().Version;
-        var brand = new Label { Dock = DockStyle.Fill, AutoEllipsis = true, Text = version is null ? "딤픽" : $"딤픽 v{version.ToString(3)}", AutoSize = false, TextAlign = ContentAlignment.MiddleLeft,
-            Font = new Font("맑은 고딕", 10.5f, FontStyle.Regular), ForeColor = Color.Black };
+        var brand = new Label { Dock = DockStyle.Fill, AutoEllipsis = true, Text = owner.Text, AutoSize = false, TextAlign = ContentAlignment.MiddleLeft,
+            Font = new Font(UiText.SegoeUI, 10.5f, FontStyle.Regular), ForeColor = Color.Black };
+        owner.TextChanged += (_, _) => brand.Text = owner.Text;
         var mark = new PictureBox { Dock = DockStyle.Left, SizeMode = PictureBoxSizeMode.Zoom, Image = owner.Icon?.ToBitmap() };
         Disposed += (_, _) => { mark.Image?.Dispose(); brand.Font.Dispose(); };
         void Maximize() { owner.WindowState = owner.WindowState == FormWindowState.Maximized ? FormWindowState.Normal : FormWindowState.Maximized; }
@@ -48,9 +48,9 @@ internal sealed class EditorTitleBar : Panel
                     (IntPtr)unchecked((current.Y << 16) | (current.X & 0xffff)));
             };
         }
-        var minimize = Command("−", "최소화", () => owner.WindowState = FormWindowState.Minimized);
-        var maximize = Command("□", "최대화 / 복원", Maximize);
-        var close = Command("×", "닫기", owner.Close);
+        var minimize = Command("−", UiText.Minimize, () => owner.WindowState = FormWindowState.Minimized);
+        var maximize = Command("□", UiText.MaximizeRestore, Maximize);
+        var close = Command("×", UiText.Close, owner.Close);
         // WinForms docks in reverse collection order. Reserve the right edge
         // for the three buttons before the label fills the remaining space.
         Controls.AddRange([brand, mark, minimize, maximize, close]);

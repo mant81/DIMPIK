@@ -30,6 +30,6 @@ internal static class Program
                 $"{DateTimeOffset.Now:O} [DIMPIK] {error}{Environment.NewLine}");
         }
         catch { /* Logging must not obscure the original startup failure. */ }
-        MessageBox.Show("오류가 발생했습니다. DIMPIK 설정 폴더의 로그를 확인하세요.", "DIMPIK");
+        MessageBox.Show(UiText.AnErrorOccurredCheckTheLog, "DIMPIK");
     }
 }

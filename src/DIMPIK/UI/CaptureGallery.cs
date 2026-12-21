@@ -12,9 +12,9 @@ public sealed class CaptureGallery : UserControl
     public int ThumbnailCount => strip.Controls.Count;
     public CaptureGallery()
     {
-        BackColor = Color.FromArgb(248, 250, 252); AccessibleName = "캡처 갤러리";
+        BackColor = Color.FromArgb(248, 250, 252); AccessibleName = UiText.Gallery;
         var closeArea = new Panel { Dock = DockStyle.Right, Width = 40, Padding = new Padding(4) };
-        var close = new ChromeButton { IconKey = "close", Dock = DockStyle.Top, Height = 32, AccessibleName = "캡처 갤러리 닫기" };
+        var close = new ChromeButton { IconKey = "close", Dock = DockStyle.Top, Height = 32, AccessibleName = UiText.CloseGallery };
         close.Click += (_, _) => CloseRequested?.Invoke(this, EventArgs.Empty);
         closeArea.Controls.Add(close);
         Controls.Add(strip); Controls.Add(closeArea); Height = 112;

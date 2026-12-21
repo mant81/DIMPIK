@@ -138,10 +138,10 @@ public sealed class SelectionForm : Form
         using var body = new Font("Segoe UI", 9, FontStyle.Regular);
         using var title = new Font("Segoe UI", 12, FontStyle.Bold);
         var location = dragging ? SelectedBounds.Location : new Point(desktopBounds.X + pointer.X, desktopBounds.Y + pointer.Y);
-        string size = dragging ? $"{selection.Width} × {selection.Height} px" : "영역을 드래그하세요";
+        string size = dragging ? $"{selection.Width} × {selection.Height} px" : UiText.DragToSelect;
         g.DrawString(size, title, Brushes.White, x + pad, y + pad);
         g.DrawString($"X {location.X}   Y {location.Y}", body, Brushes.LightSteelBlue, x + pad, y + pad + 28 * scale);
-        g.DrawString("Shift 정사각형 · Esc / 우클릭 취소", body, Brushes.White, x + pad, y + height - 28 * scale);
+        g.DrawString(UiText.ShiftForSquareEscOrRight, body, Brushes.White, x + pad, y + height - 28 * scale);
         // Magnify the original pixels only; guides must never enter the captured image.
         const int cells = 17;
         int cell = Math.Max(3, (int)(4 * scale));
@@ -158,7 +158,7 @@ public sealed class SelectionForm : Form
         g.DrawRectangle(marker, px + cells / 2 * cell, py + cells / 2 * cell, cell, cell);
         g.DrawRectangle(Pens.SlateGray, px, py, preview, preview);
         var color = desktop.GetPixel(sx, sy);
-        g.DrawString($"{cell}× 확대\n#{color.R:X2}{color.G:X2}{color.B:X2}", body, Brushes.LightSteelBlue, px + preview + pad, py + 8);
+        g.DrawString(UiText.Format(UiText.ZoomInfo, cell, color.R, color.G, color.B), body, Brushes.LightSteelBlue, px + preview + pad, py + 8);
     }
     protected override void Dispose(bool disposing)
     {

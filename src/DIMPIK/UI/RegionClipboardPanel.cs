@@ -2,9 +2,9 @@ namespace DIMPIK.UI;
 
 public sealed class RegionClipboardPanel : UserControl
 {
-    private readonly ListBox preview = new() { Dock = DockStyle.Fill, DrawMode = DrawMode.OwnerDrawFixed, IntegralHeight = false, BorderStyle = BorderStyle.None, AccessibleName = "복사한 영역 목록" };
+    private readonly ListBox preview = new() { Dock = DockStyle.Fill, DrawMode = DrawMode.OwnerDrawFixed, IntegralHeight = false, BorderStyle = BorderStyle.None, AccessibleName = UiText.CopiedAreas };
     private readonly Label details = new() { Dock = DockStyle.Fill, TextAlign = ContentAlignment.MiddleLeft, ForeColor = Color.SlateGray };
-    private readonly ChromeButton paste = new() { Text = "현재 탭에 붙여넣기", IconKey = "paste", Primary = true, Dock = DockStyle.Fill };
+    private readonly ChromeButton paste = new() { Text = UiText.PasteIntoCurrentTab, IconKey = "paste", Primary = true, Dock = DockStyle.Fill };
     private bool canPaste;
     public Image? Snapshot => preview.SelectedItem as Image;
     public int ItemCount => preview.Items.Count;
@@ -16,7 +16,7 @@ public sealed class RegionClipboardPanel : UserControl
     {
         BackColor = Color.White; Padding = new Padding(12); Visible = false;
         BorderStyle = BorderStyle.FixedSingle;
-        AccessibleName = "최근 복사 영역";
+        AccessibleName = UiText.RecentArea;
         preview.ItemHeight = (int)(72 * DeviceDpi / 96f);
         preview.DrawItem += (_, e) =>
         {
@@ -44,15 +44,15 @@ public sealed class RegionClipboardPanel : UserControl
         layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 30));
         layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 38));
         var header = new Panel { Dock = DockStyle.Fill };
-        var close = new ChromeButton { IconKey = "close", Width = 32, Dock = DockStyle.Right, AccessibleName = "클립보드 패널 닫기" };
+        var close = new ChromeButton { IconKey = "close", Width = 32, Dock = DockStyle.Right, AccessibleName = UiText.CloseClipboardPanel };
         close.Click += (_, _) => { Visible = false; Dismissed?.Invoke(this, EventArgs.Empty); };
-        header.Controls.Add(new Label { Text = "클립보드", Dock = DockStyle.Fill, TextAlign = ContentAlignment.MiddleLeft, Font = new Font("Segoe UI", 11, FontStyle.Bold) });
+        header.Controls.Add(new Label { Text = UiText.Clipboard, Dock = DockStyle.Fill, TextAlign = ContentAlignment.MiddleLeft, Font = new Font("Segoe UI", 11, FontStyle.Bold) });
         header.Controls.Add(close);
         layout.Controls.Add(header, 0, 0);
         layout.Controls.Add(details, 0, 1);
         var actions = new FlowLayoutPanel { Dock = DockStyle.Fill, WrapContents = false, Margin = Padding.Empty };
-        var delete = new ChromeButton { Text = "선택 삭제", IconKey = "delete", Width = 116, Height = 28 };
-        var clear = new ChromeButton { Text = "모두 비우기", Width = 116, Height = 28 };
+        var delete = new ChromeButton { Text = UiText.Remove, IconKey = "delete", Width = 116, Height = 28 };
+        var clear = new ChromeButton { Text = UiText.ClearAll, Width = 116, Height = 28 };
         delete.Click += (_, _) => DeleteSelected(); clear.Click += (_, _) => Clear();
         actions.Controls.AddRange([delete, clear]);
         layout.Controls.Add(preview, 0, 2); layout.Controls.Add(actions, 0, 3); layout.Controls.Add(paste, 0, 4);
@@ -85,7 +85,7 @@ public sealed class RegionClipboardPanel : UserControl
         return Math.Max(0, Math.Min(availableHeight, fixedHeight + Numeric.Clamp(ItemCount, 1, 3) * preview.ItemHeight + 8));
     }
     public void SelectItem(int index) => preview.SelectedIndex = index;
-    private void UpdateActions() { details.Text = $"복사한 영역 {ItemCount}개 · 최대 12개"; paste.Enabled = canPaste && Snapshot != null; }
+    private void UpdateActions() { details.Text = UiText.Format(UiText.AreaCount, ItemCount); paste.Enabled = canPaste && Snapshot != null; }
     public void SetPasteEnabled(bool enabled) { canPaste = enabled; UpdateActions(); }
     public void DeleteSelected()
     {

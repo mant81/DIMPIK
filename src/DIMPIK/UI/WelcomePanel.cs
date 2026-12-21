@@ -8,12 +8,12 @@ internal sealed class WelcomePanel : Panel
         BackColor = Color.FromArgb(241, 245, 249);
         var title = new Label
         {
-            Text = "캡처하고, 바로 편집하세요", TextAlign = ContentAlignment.MiddleCenter,
+            Text = UiText.CaptureAndEditInOnePlace, TextAlign = ContentAlignment.MiddleCenter,
             Font = new Font("Segoe UI Semibold", 19, FontStyle.Bold), ForeColor = Color.FromArgb(15, 23, 42)
         };
         var subtitle = new Label
         {
-            Text = "Capture · Edit · Share   |   화면을 캡처하고, 편집해 공유하세요.",
+            Text = UiText.CaptureEditShare,
             TextAlign = ContentAlignment.MiddleCenter, Font = new Font("Segoe UI", 9.5f),
             ForeColor = Color.FromArgb(100, 116, 139)
         };

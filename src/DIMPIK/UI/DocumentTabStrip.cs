@@ -19,17 +19,18 @@ internal sealed class DocumentTabStrip : Control
     {
         this.tabs = tabs;
         Height = PreferredHeight; BackColor = Color.FromArgb(237, 243, 252);
-        AccessibleName = "캡처 탭";
+        AccessibleName = UiText.CaptureTabs;
         SetStyle(ControlStyles.UserPaint | ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.ResizeRedraw, true);
         tabs.SelectedIndexChanged += (_, _) => { EnsureSelectedVisible(); Invalidate(); };
         tabs.ControlAdded += (_, _) => { EnsureSelectedVisible(); Invalidate(); };
         tabs.ControlRemoved += (_, _) => { EnsureSelectedVisible(); Invalidate(); };
         tabs.Invalidated += (_, _) => Invalidate();
-        tip.SetToolTip(this, "탭을 클릭해 전환하고 ×를 눌러 닫습니다.");
+        RefreshLanguage();
         Disposed += (_, _) => tip.Dispose();
     }
 
     private int Scale(int logical) => Math.Max(1, (int)Math.Round(logical * DeviceDpi / 96f));
+    internal void RefreshLanguage() => tip.SetToolTip(this, UiText.ClickATabToSwitchOr);
     public int PreferredHeight => Scale(36);
     private int TabWidth => Scale(LogicalTabWidth);
     private int SideWidth => Scale(LogicalSideWidth);

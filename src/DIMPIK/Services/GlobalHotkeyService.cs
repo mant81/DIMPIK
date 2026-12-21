@@ -26,23 +26,23 @@ public sealed class GlobalHotkeyService(IntPtr handle) : IDisposable
         const int probeId = 0x3FFF;
         if (registered.ContainsKey(probeId))
         {
-            if (!UnregisterHotKey(handle, probeId)) return new(false, "이전 검사 등록을 해제하지 못했습니다.");
+            if (!UnregisterHotKey(handle, probeId)) return new(false, UiText.CouldNotReleaseThePreviousShortcut);
             registered.Remove(probeId);
         }
-        if (!Valid(keys)) return new(false, "사용할 수 없는 키 조합입니다.");
-        if (registered.ContainsValue(keys)) return new(true, "사용 가능 · 현재 이 앱에 등록됨");
+        if (!Valid(keys)) return new(false, UiText.ThisShortcutIsUnavailable);
+        if (registered.ContainsValue(keys)) return new(true, UiText.AvailableAlreadyRegisteredByDIMPIK);
         if (!RegisterHotKey(handle, probeId, Modifiers(keys), (uint)(keys & Keys.KeyCode)))
         {
             int error = Marshal.GetLastWin32Error();
-            return new(false, $"등록 불가 · 다른 앱 사용 또는 시스템 제한 (오류 {error})");
+            return new(false, UiText.Format(UiText.HotkeyError, error));
         }
         // Probe only: do not replace either active capture shortcut.
         if (!UnregisterHotKey(handle, probeId))
         {
             registered[probeId] = keys;
-            return new(false, "검사 등록 해제에 실패했습니다. 옵션을 닫고 다시 시도하세요.");
+            return new(false, UiText.CouldNotReleaseTheTestShortcut);
         }
-        return new(true, "사용 가능 · Windows 등록 확인");
+        return new(true, UiText.AvailableConfirmedByWindows);
     }
     public bool Set(int id, Keys keys)
     {

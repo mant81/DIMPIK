@@ -39,14 +39,14 @@ public static class StartupService
         using var key = Registry.CurrentUser.CreateSubKey(RunKey);
         if (enabled)
         {
-            if (!Available) throw new InvalidOperationException("설치형 버전에서 자동 실행을 설정하세요.");
-            if (Command.Length > 260) throw new InvalidOperationException("설치 경로가 너무 깁니다.");
+            if (!Available) throw new InvalidOperationException(UiText.InstallDIMPIKToConfigureStartup);
+            if (Command.Length > 260) throw new InvalidOperationException(UiText.InstallationPathTooLong);
             key.SetValue("DIMPIK", Command);
             if (key.GetValue("DIMPIK") as string != Command)
-                throw new IOException("자동 실행 등록을 확인하지 못했습니다.");
+                throw new IOException(UiText.CouldNotVerifyStartupRegistration);
             key.DeleteValue("ASnapdo", false);
             if (DisabledByWindows())
-                throw new InvalidOperationException("Windows 설정 → 앱 → 시작 프로그램에서 DIMPIK를 켜 주세요.");
+                throw new InvalidOperationException(UiText.EnableDIMPIKInWindowsSettingsApps);
         }
         else { key.DeleteValue("DIMPIK", false); key.DeleteValue("ASnapdo", false); }
     }

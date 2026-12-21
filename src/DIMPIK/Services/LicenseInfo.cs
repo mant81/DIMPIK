@@ -6,8 +6,8 @@ public static class LicenseInfo
     {
         get
         {
-            using var stream = typeof(LicenseInfo).Assembly.GetManifestResourceStream("DIMPIK.License.txt")
-                ?? throw new InvalidOperationException("이용약관 리소스가 없습니다.");
+            using var stream = typeof(LicenseInfo).Assembly.GetManifestResourceStream(UiText.English ? "DIMPIK.License.en.txt" : "DIMPIK.License.txt")
+                ?? throw new InvalidOperationException(UiText.LicenseResourceMissing);
             using var reader = new StreamReader(stream); return reader.ReadToEnd();
         }
     }

@@ -25,7 +25,7 @@ internal static class FileOperations
         while (offset < buffer.Length)
         {
             int count = stream.Read(buffer, offset, buffer.Length - offset);
-            if (count == 0) throw new InvalidDataException("파일 내용이 잘렸습니다.");
+            if (count == 0) throw new InvalidDataException(UiText.FileTruncated);
             offset += count;
         }
     }

@@ -26,5 +26,7 @@
     <EmbeddedResource Include="Assets/DIMPIK.ico" />
     <EmbeddedResource Include="Assets/MenuIcons/*.png" />
     <EmbeddedResource Include="../../LICENSE.txt" LogicalName="DIMPIK.License.txt" />
+    <EmbeddedResource Include="../../langs/LICENSE.en.txt" LogicalName="DIMPIK.License.en.txt" WithCulture="false" />
+    <EmbeddedResource Include="../../langs/*.ini" LogicalName="DIMPIK.langs.%(Filename).ini" WithCulture="false" />
   </ItemGroup>
 </Project>

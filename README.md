@@ -1,6 +1,10 @@
 # DIMPIK
 
-## 1.0.14 개발판 · .NET Framework 4.8.1
+## 1.0.14 (2026-12-21) · .NET Framework 4.8.1
+
+[Windows x64 설치 파일 다운로드](https://github.com/mant81/DIMPIK/releases/download/v1.0.14/dimpik_inst_x64_1.0.14.exe)
+
+설치할 때 한국어와 영어 중 하나를 선택하세요. 설정 → 일반에서 언어를 바꾸면 즉시 반영됩니다. 상단 설정 버튼 오른쪽의 도움말에서 라이선스와 Microsoft Store 정보를 확인할 수 있습니다.
 
 Windows 11 x64 22H2 이상에서는 기본 탑재된 .NET Framework 4.8.1로 편집기를 실행합니다. 다른 지원 Windows 환경에서는 [Microsoft .NET Framework 4.8.1](https://dotnet.microsoft.com/download/dotnet-framework/net481)을 먼저 설치해야 합니다. 설치 프로그램은 필수 버전을 확인하며 추가 런타임을 다운로드하지 않습니다.
 

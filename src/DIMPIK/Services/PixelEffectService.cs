@@ -10,7 +10,7 @@ public static class PixelEffectService
     public static Bitmap Create(Bitmap source, Rectangle region, PixelEffectKind effect, int strength)
     {
         region.Intersect(new Rectangle(Point.Empty, source.Size));
-        if (region.Width < 1 || region.Height < 1) throw new ArgumentException("효과를 적용할 영역이 없습니다.");
+        if (region.Width < 1 || region.Height < 1) throw new ArgumentException(UiText.ThereIsNoAreaToApply);
         var result = source.Clone(region, PixelFormat.Format32bppArgb);
         try
         {

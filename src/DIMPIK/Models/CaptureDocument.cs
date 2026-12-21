@@ -178,13 +178,13 @@ public sealed class CaptureDocument : IDisposable
     public Bitmap PreviewPixelEffect(Rectangle region, Services.PixelEffectKind effect, int strength)
     {
         region.Intersect(new Rectangle(Point.Empty, CanvasSize));
-        if (region.Width < 1 || region.Height < 1) throw new ArgumentException("효과를 적용할 영역이 없습니다.");
+        if (region.Width < 1 || region.Height < 1) throw new ArgumentException(UiText.ThereIsNoAreaToApply);
         using var composed = Compose();
         return Services.PixelEffectService.Create(composed, region, effect, strength);
     }
     internal SessionDocument ExportSession()
     {
-        if (undo.Count > 256 || redo.Count > 256 || Annotations.Count > 2048) throw new InvalidDataException("세션의 편집 이력 또는 주석 수가 제한을 초과합니다.");
+        if (undo.Count > 256 || redo.Count > 256 || Annotations.Count > 2048) throw new InvalidDataException(UiText.TooManyEditsOrAnnotationsIn);
         Services.ImageSafety.CheckSize(Image.Size); Services.ImageSafety.CheckSize(CanvasSize);
         return new(Name, SavePath, Dirty, Zoom, Selection, Encode(Image), Annotations,
             undo.Select(state => new SessionUndo(state.Annotations, state.Image == null ? null : Encode(state.Image), state.CanvasSize?.Width ?? 0, state.CanvasSize?.Height ?? 0, state.ImageBounds)).ToList(),

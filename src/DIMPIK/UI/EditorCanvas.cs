@@ -379,7 +379,7 @@ public sealed partial class EditorCanvas : Control
             Minimum = 1, Maximum = 9999,
             Value = int.TryParse(a.Text, out var number) ? Numeric.Clamp(number, 1, 9999) : 1,
             Location = new Point(Math.Max(0, Math.Min((int)(a.Bounds.X * Document.Zoom), Width - 90)), (int)(a.Bounds.Y * Document.Zoom)),
-            Width = Math.Min(90, Width), AccessibleName = "번호 수정"
+            Width = Math.Min(90, Width), AccessibleName = UiText.EditNumber
         };
         var input = numberEditor;
         input.KeyDown += (_, e) =>

@@ -77,7 +77,48 @@ static BOOL RegisterOne(int id, DWORD keys) {
     if (keys & 0x40000) modifiers |= MOD_ALT;
     return RegisterHotKey(window, id, modifiers, keys & 0xffff);
 }
+static WCHAR trayLabels[8][128];
+static void LoadLanguage(DWORD preference) {
+    static const char* keys[] = { "DIMPIK", "OpenDIMPIK", "CaptureRegion", "CaptureFullScreenLabel", "Settings", "Exit", "TrayConflict", "TrayError" };
+    static const WCHAR* ko[] = { L"딤픽", L"딤픽 열기", L"영역 캡처", L"전체 화면 캡처", L"설정", L"종료", L"딤픽 - 캡처 단축키 충돌: 설정에서 변경하세요", L"편집기를 실행할 수 없습니다. 설치 파일을 다시 확인하세요." };
+    static const WCHAR* en[] = { L"DIMPIK", L"Open DIMPIK", L"Capture region", L"Capture full screen", L"Settings", L"Exit", L"DIMPIK - Shortcut conflict. Change shortcuts in Settings.", L"Could not launch the editor. Check the installation." };
+    WCHAR path[1100], language[16];
+    CopyText(path, basePath); AppendText(path, L"\\language.ini");
+    GetPrivateProfileStringW(L"UI", L"Language", L"korean", language, TEXT_CAPACITY(language), path);
+    BOOL english = preference == 2 || (preference != 1 && !lstrcmpiW(language, L"english"));
+    for (int i = 0; i < 8; ++i) CopyText(trayLabels[i], english ? en[i] : ko[i]);
+    CopyText(path, basePath); AppendText(path, english ? L"\\langs\\en.ini" : L"\\langs\\ko.ini");
+    HANDLE file = CreateFileW(path, GENERIC_READ, FILE_SHARE_READ, NULL, OPEN_EXISTING, 0, NULL);
+    if (file == INVALID_HANDLE_VALUE) return;
+    // Language packs are UTF-8. Windows profile APIs would decode them using the system code page.
+    DWORD count;
+    char* data = HeapAlloc(GetProcessHeap(), 0, 65537);
+    if (data && ReadFile(file, data, 65536, &count, NULL)) {
+        data[count] = 0;
+        char* context = NULL;
+        for (char* line = strtok_s(data, "\r\n", &context); line; line = strtok_s(NULL, "\r\n", &context)) {
+            char* value = strchr(line, '=');
+            if (!value || !value[1]) continue;
+            *value++ = 0;
+            for (int i = 0; i < 8; ++i) {
+                if (strcmp(line, keys[i])) continue;
+                WCHAR translated[128];
+                if (MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, value, -1, translated, TEXT_CAPACITY(translated)))
+                    CopyText(trayLabels[i], translated);
+                break;
+            }
+        }
+    }
+    if (data) HeapFree(GetProcessHeap(), 0, data);
+    CloseHandle(file);
+}
+static void RefreshLanguage(DWORD preference) {
+    LoadLanguage(preference);
+    CopyText(tray.szTip, trayLabels[regionRegistered && fullRegistered ? 0 : 6]);
+    Shell_NotifyIconW(NIM_MODIFY, &tray);
+}
 static void RegisterKeys(void) {
+    DWORD preference = 0;
     DWORD region = VK_SNAPSHOT, full = 0x30031, count = 0;
     WCHAR legacyPath[1024];
     HANDLE file = CreateFileW(settingsPath, GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, NULL, OPEN_EXISTING, 0, NULL);
@@ -95,14 +136,18 @@ static void RegisterKeys(void) {
             if (ReadFile(file, json, 65536, &count, NULL)) {
                 region = ReadKey(json, "\"RegionHotkey\"", region);
                 full = ReadKey(json, "\"FullscreenHotkey\"", full);
+                WCHAR languagePath[1100];
+                CopyText(languagePath, basePath); AppendText(languagePath, L"\\language.ini");
+                DWORD installId = GetPrivateProfileIntW(L"UI", L"LanguageInstallId", 0, languagePath);
+                if (ReadKey(json, "\"LanguageInstallId\"", 0) == installId)
+                    preference = ReadKey(json, "\"Language\"", 0);
             }
             HeapFree(GetProcessHeap(), 0, json);
         }
         CloseHandle(file);
     }
     regionRegistered = RegisterOne(1, region); fullRegistered = RegisterOne(2, full);
-    CopyText(tray.szTip, regionRegistered && fullRegistered ? L"딤픽" : L"딤픽 - 캡처 단축키 충돌: 설정에서 변경하세요");
-    Shell_NotifyIconW(NIM_MODIFY, &tray);
+    RefreshLanguage(preference);
 }
 static void ReleaseKeys(void) { UnregisterHotKey(window, 1); UnregisterHotKey(window, 2); }
 static void Launch(int action) {
@@ -118,7 +163,7 @@ static void Launch(int action) {
     AppendText(command, action == 1 ? L"--capture-region" : action == 2 ? L"--capture-full" : action == 3 ? L"--settings" : L"");
     if (CreateProcessW(editorPath, command, NULL, NULL, FALSE, 0, NULL, basePath, &startup, &process)) {
         editorProcess = process.hProcess; editorPid = process.dwProcessId; CloseHandle(process.hThread);
-    } else { RegisterKeys(); MessageBoxW(window, L"편집기를 실행할 수 없습니다. 설치 파일을 다시 확인하세요.", L"DIMPIK", MB_OK | MB_ICONERROR); }
+    } else { RegisterKeys(); MessageBoxW(window, trayLabels[7], L"DIMPIK", MB_OK | MB_ICONERROR); }
 }
 static void Quit(void) {
     quitting = TRUE;
@@ -132,6 +177,9 @@ static LRESULT CALLBACK WindowProc(HWND hwnd, UINT message, WPARAM w, LPARAM l) 
     switch (message) {
     case WM_APP + 1: if (!quitting) Launch((int)w); return 0;
     case WM_APP + 2: Quit(); return 0;
+    case WM_APP + 3:
+        if (w <= 2 && !quitting) RefreshLanguage((DWORD)w);
+        return 0;
     case WM_HOTKEY: if (!quitting) Launch((int)w); return 0;
     case WM_TIMER:
         if (w == 1 && !quitting && trayRetryTicks && --trayRetryTicks == 0) EnsureTrayIcon();
@@ -148,9 +196,8 @@ static LRESULT CALLBACK WindowProc(HWND hwnd, UINT message, WPARAM w, LPARAM l) 
         if (l == WM_LBUTTONDBLCLK) Launch(0);
         if (l == WM_RBUTTONUP || l == WM_CONTEXTMENU) {
             POINT point; HMENU menu = CreatePopupMenu(); UINT selected;
-            AppendMenuW(menu, MF_STRING, 10, L"딤픽 열기");
-            AppendMenuW(menu, MF_STRING, 11, L"영역 캡처"); AppendMenuW(menu, MF_STRING, 12, L"전체 화면 캡처");
-            AppendMenuW(menu, MF_STRING, 13, L"설정"); AppendMenuW(menu, MF_SEPARATOR, 0, NULL); AppendMenuW(menu, MF_STRING, 14, L"종료");
+            for (int i = 1; i <= 4; ++i) AppendMenuW(menu, MF_STRING, 9 + i, trayLabels[i]);
+            AppendMenuW(menu, MF_SEPARATOR, 0, NULL); AppendMenuW(menu, MF_STRING, 14, trayLabels[5]);
             GetCursorPos(&point); SetForegroundWindow(hwnd);
             selected = TrackPopupMenu(menu, TPM_RETURNCMD | TPM_RIGHTBUTTON, point.x, point.y, 0, hwnd, NULL);
             DestroyMenu(menu); PostMessageW(hwnd, WM_NULL, 0, 0);
@@ -239,8 +286,7 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE previous, PWSTR arguments, int
     tray.uCallbackMessage = WM_APP + 10;
     tray.hIcon = (HICON)LoadImageW(wc.hInstance, MAKEINTRESOURCEW(1), IMAGE_ICON, GetSystemMetrics(SM_CXSMICON), GetSystemMetrics(SM_CYSMICON), LR_SHARED);
     if (!tray.hIcon) tray.hIcon = wc.hIcon;
-    CopyText(tray.szTip, L"딤픽"); EnsureTrayIcon();
-    RegisterKeys(); SetTimer(window, 1, 500, NULL);
+    RegisterKeys(); EnsureTrayIcon(); SetTimer(window, 1, 500, NULL);
     if (!background) Launch(0);
     while (GetMessageW(&message, NULL, 0, 0) > 0) { TranslateMessage(&message); DispatchMessageW(&message); }
     if (editorProcess) CloseHandle(editorProcess); if (mutex) CloseHandle(mutex); if (legacyMutex) CloseHandle(legacyMutex); ExitProcess(0);

@@ -303,6 +303,12 @@ public sealed class ChromeButton : Button
                     graphics.DrawPath(pen, arrow);
                 }
                 break;
+            case "help":
+                graphics.DrawEllipse(pen, 2, 2, 16, 16);
+                graphics.DrawLine(pen, 10f, 5.8f, 10f, 10.8f);
+                using (var dot = new SolidBrush(color))
+                    graphics.FillEllipse(dot, 9.1f, 13f, 1.8f, 1.8f);
+                break;
             case "settings":
                 using (var gear = new GraphicsPath())
                 {

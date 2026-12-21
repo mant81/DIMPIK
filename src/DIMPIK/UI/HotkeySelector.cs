@@ -5,8 +5,8 @@ namespace DIMPIK.UI;
 public sealed class HotkeySelector : UserControl
 {
     private sealed record Choice(string Label, Keys Keys) { public override string ToString() => Label; }
-    private readonly ComboBox modifiers = new() { DropDownStyle = ComboBoxStyle.DropDownList, Dock = DockStyle.Fill, AccessibleName = "조합 키" };
-    private readonly ComboBox key = new() { DropDownStyle = ComboBoxStyle.DropDownList, Dock = DockStyle.Fill, AccessibleName = "기본 키" };
+    private readonly ComboBox modifiers = new() { DropDownStyle = ComboBoxStyle.DropDownList, Dock = DockStyle.Fill, AccessibleName = UiText.Modifiers };
+    private readonly ComboBox key = new() { DropDownStyle = ComboBoxStyle.DropDownList, Dock = DockStyle.Fill, AccessibleName = UiText.Key };
     public event EventHandler? SelectionChanged;
     [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
     public Keys SelectedKeys
@@ -26,7 +26,7 @@ public sealed class HotkeySelector : UserControl
         row.Controls.Add(modifiers, 0, 0); row.Controls.Add(key, 1, 0); Controls.Add(row);
         modifiers.Items.AddRange(new object[]
         {
-            new Choice("조합 키 없음", Keys.None), new Choice("Ctrl", Keys.Control), new Choice("Shift", Keys.Shift), new Choice("Alt", Keys.Alt),
+            new Choice(UiText.None, Keys.None), new Choice("Ctrl", Keys.Control), new Choice("Shift", Keys.Shift), new Choice("Alt", Keys.Alt),
             new Choice("Ctrl + Shift", Keys.Control | Keys.Shift), new Choice("Ctrl + Alt", Keys.Control | Keys.Alt),
             new Choice("Alt + Shift", Keys.Alt | Keys.Shift), new Choice("Ctrl + Alt + Shift", Keys.Control | Keys.Alt | Keys.Shift)
         });
@@ -39,6 +39,8 @@ public sealed class HotkeySelector : UserControl
         modifiers.SelectedIndexChanged += (_, _) => SelectionChanged?.Invoke(this, EventArgs.Empty);
         key.SelectedIndexChanged += (_, _) => SelectionChanged?.Invoke(this, EventArgs.Empty);
     }
+    internal void RefreshLanguage() => modifiers.Items[0] = new Choice(UiText.None, Keys.None);
+
     private static void Select(ComboBox box, Keys value)
     {
         var item = box.Items.Cast<Choice>().FirstOrDefault(x => x.Keys == value);

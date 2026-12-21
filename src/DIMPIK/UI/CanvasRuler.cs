@@ -17,7 +17,7 @@ public sealed class CanvasRuler : Control
         this.editor = editor; Vertical = vertical;
         DoubleBuffered = true; TabStop = false;
         BackColor = Color.FromArgb(248, 250, 252); ForeColor = Color.FromArgb(100, 116, 139);
-        AccessibleName = vertical ? "세로 줄자 (픽셀)" : "가로 줄자 (픽셀)";
+        AccessibleName = vertical ? UiText.VerticalRulerPx : UiText.HorizontalRulerPx;
         Dock = vertical ? DockStyle.Left : DockStyle.Top;
         Width = Height = 26;
         editor.LocationChanged += (_, _) => Invalidate();
