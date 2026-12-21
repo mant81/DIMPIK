@@ -6,7 +6,7 @@ public sealed class OptionsForm : Form
 {
     internal event Action<int>? PreviewLanguage;
 
-    public OptionsForm(AppSettings settings, Func<AppSettings, string?> apply, Func<Keys, HotkeyAvailability> checkHotkey, bool? runAtLogin = null, Action<bool>? setRunAtLogin = null)
+    public OptionsForm(AppSettings settings, Func<AppSettings, string?> apply, Func<Keys, HotkeyAvailability> checkHotkey, Func<bool?, Task<LoginStartupState>>? configureStartup = null)
     {
         Icon = AppIcon.Load(); Disposed += (_, _) => Icon?.Dispose();
         Text = UiText.DIMPIKSettings; ClientSize = new Size(580, 560);
@@ -78,9 +78,10 @@ public sealed class OptionsForm : Form
         autoSave.CheckedChanged += (_, _) => UpdateFolderState(); UpdateFolderState();
         Label(UiText.OriginalsAreSavedImmediatelyPressCtrl);
         layout = Page(UiText.General);
-        var startup = new CheckBox { Text = UiText.StartDIMPIKWhenISignIn, AutoSize = true, Checked = runAtLogin ?? true, Enabled = runAtLogin.HasValue, AccessibleName = UiText.Startup };
+        var startup = new CheckBox { Text = UiText.StartDIMPIKWhenISignIn, AutoSize = true, Enabled = false, AccessibleName = UiText.Startup };
         layout.Controls.Add(startup);
-        Label(runAtLogin.HasValue ? UiText.AppliesImmediatelyDIMPIKStartsInThe : UiText.InstallDIMPIKToEnableStartupAt, top: 3);
+        var startupHint = new Label { AutoSize = true, MaximumSize = new Size(460, 0), ForeColor = Color.FromArgb(71, 85, 105), Margin = new Padding(0, 3, 0, 8) };
+        layout.Controls.Add(startupHint);
         var showGallery = new CheckBox { Text = UiText.ShowGalleryAtTheBottom, Checked = settings.ShowGallery, AutoSize = true, AccessibleName = UiText.Gallery };
         layout.Controls.Add(showGallery);
         Label(UiText.ClickAThumbnailToSwitchTabs, top: 3);
@@ -98,25 +99,59 @@ public sealed class OptionsForm : Form
         actions.Controls.AddRange([cancel, save]); Controls.Add(error); Controls.Add(actions);
         actions.BringToFront(); error.BringToFront(); body.BringToFront();
         CancelButton = cancel;
-        bool persistedStartup = runAtLogin ?? startup.Checked;
-        bool restoringStartup = false;
-        startup.CheckedChanged += (_, _) =>
+        LoginStartupState startupState = LoginStartupState.NoLauncher;
+        bool updatingStartup = false;
+        void ShowStartupState()
         {
-            if (!runAtLogin.HasValue || restoringStartup) return;
+            startup.Enabled = startupState is LoginStartupState.Enabled or LoginStartupState.Disabled;
+            startup.Checked = startupState is LoginStartupState.Enabled or LoginStartupState.EnabledByPolicy;
+            startupHint.Text = startupState switch
+            {
+                LoginStartupState.NoLauncher => UiText.InstallDIMPIKToEnableStartupAt,
+                LoginStartupState.DisabledByUser => UiText.EnableDIMPIKInWindowsSettingsApps,
+                LoginStartupState.DisabledByPolicy or LoginStartupState.EnabledByPolicy => UiText.StartupManaged,
+                LoginStartupState.MissingTask => UiText.StartupTaskMissing,
+                LoginStartupState.Unavailable => UiText.CouldNotVerifyStartupRegistration,
+                _ => UiText.AppliesImmediatelyDIMPIKStartsInThe
+            };
+        }
+        async Task UpdateStartupAsync(bool? requested)
+        {
+            if (updatingStartup) return;
+            updatingStartup = true;
+            startup.Enabled = false;
             try
             {
-                setRunAtLogin?.Invoke(startup.Checked);
-                persistedStartup = startup.Checked;
-                error.Text = "";
+                startupState = configureStartup == null ? LoginStartupState.NoLauncher : await configureStartup(requested);
+                if (IsDisposed || Disposing) return;
+                if (requested.HasValue)
+                {
+                    bool enabled = startupState is LoginStartupState.Enabled or LoginStartupState.EnabledByPolicy;
+                    error.Text = requested.Value == enabled ? "" : UiText.CouldNotVerifyStartupRegistration;
+                }
             }
             catch (Exception e)
             {
-                error.Text = UiText.CouldNotChangeStartupSettings + e.Message;
-                tabs.SelectedIndex = 3;
-                restoringStartup = true;
-                try { startup.Checked = persistedStartup; }
-                finally { restoringStartup = false; }
+                if (IsDisposed || Disposing) return;
+                if (requested == null) startupState = LoginStartupState.Unavailable;
+                else error.Text = UiText.CouldNotChangeStartupSettings + e.Message;
             }
+            finally
+            {
+                if (!IsDisposed && !Disposing) ShowStartupState();
+                updatingStartup = false;
+            }
+        }
+        // Re-read when returning from Windows Settings. Programmatic refreshes must
+        // never request permission or undo a user's choice.
+        Shown += async (_, _) =>
+        {
+            Activated += async (_, _) => await UpdateStartupAsync(null);
+            await UpdateStartupAsync(null);
+        };
+        startup.CheckedChanged += async (_, _) =>
+        {
+            if (!updatingStartup && startup.Enabled) await UpdateStartupAsync(startup.Checked);
         };
         bool CheckHotkeys()
         {
@@ -148,6 +183,7 @@ public sealed class OptionsForm : Form
             {
                 PreviewLanguage(language.SelectedIndex);
                 bindings.Apply();
+                if (!updatingStartup) ShowStartupState();
                 region.Input.RefreshLanguage();
                 full.Input.RefreshLanguage();
                 error.Text = "";

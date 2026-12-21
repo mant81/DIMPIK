@@ -1,5 +1,9 @@
 # DIMPIK
 
+## 1.0.15 개발판 · Microsoft Store 로그인 자동 실행
+
+Store판은 처음 한 번 앱을 연 뒤 Windows 로그인 시 트레이에서 대기합니다. 시작 메뉴로 딤픽을 열면 편집 창이 표시됩니다. 자동 실행은 설정 → 일반에서 변경할 수 있습니다. [MSIX 업데이트 빌드와 로그인 확인](docs/00_project/MSIX_STARTUP.md)
+
 ## 1.0.14 (2026-12-21) · .NET Framework 4.8.1
 
 [Windows x64 설치 파일 다운로드](https://github.com/mant81/DIMPIK/releases/download/v1.0.14/dimpik_inst_x64_1.0.14.exe)
@@ -52,7 +56,7 @@ dotnet build src/DIMPIK/DIMPIK.csproj -c Release
 powershell -NoProfile -ExecutionPolicy Bypass -File build-installer.ps1
 ```
 
-설치 파일: `release\setup\dimpik_inst_x64_1.0.14.exe`. Visual Studio C++ Build Tools와 Inno Setup 6 컴파일러가 필요합니다. Inno Setup 경로가 다르면 `build-installer.ps1 -Compiler "ISCC.exe의 전체 경로"`로 지정합니다.
+개발판 설치 파일은 `release\setup\dimpik_inst_x64_1.0.15.exe`입니다. Visual Studio C++ Build Tools와 Inno Setup 6 컴파일러가 필요합니다. Inno Setup 경로가 다르면 `build-installer.ps1 -Compiler "ISCC.exe의 전체 경로"`로 지정합니다.
 
 설치형은 `DIMPIK.exe`(네이티브 트레이 상주부)와 `editor\DIMPIK.exe` 및 설정 파일·필수 라이브러리를 분리합니다. .NET 10 런타임은 포함하지 않습니다. `release\app\DIMPIK.exe` 하나만 배포하지 말고 설치 파일을 전달하세요. PDB는 설치 대상에서 제외됩니다. 기본 설치 폴더는 C:\Program Files\DIMPIK이며 설치할 때 관리자 권한이 필요합니다. 자동 실행은 원래 설치를 시작한 사용자 권한으로 등록합니다.
 업데이트는 설치 파일을 기존 프로그램에 덮어 설치하며, 기존 설치 폴더를 기본 경로로 사용합니다. 업데이트 전 실행 중인 DIMPIK을 종료하세요. 사용자 설정은 설치 폴더 밖에 있어 유지됩니다.
@@ -63,7 +67,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File build-installer.ps1
 powershell -NoProfile -ExecutionPolicy Bypass -File publish-release.ps1
 ```
 
-설치 시 또는 **설정 → 일반 → Windows 로그인 시 자동 실행**에서 로그인 자동 실행을 켤 수 있습니다. 설치 화면에서는 기본 체크 상태이며 사용자가 해제할 수 있습니다. 자동 실행은 트레이에서 조용히 시작합니다.
+일반 EXE 설치 시 또는 **설정 → 일반 → Windows 로그인 시 자동 실행**에서 로그인 자동 실행을 켤 수 있습니다. 설치 화면에서는 기본 체크 상태이며 사용자가 해제할 수 있습니다. 자동 실행은 트레이에서 조용히 시작합니다.
 
 트레이 대기 시 .NET 편집기를 종료하여 네이티브 프로세스 하나만 유지합니다. 창 X로 닫으면 탭·이미지·주석·Undo·배율·스크롤을 `%LOCALAPPDATA%\DIMPIK\session.json`에 저장하고, 같은 트레이 실행 중 편집기를 다시 열면 복원합니다. DIMPIK를 완전히 종료하거나 재시작하면 이전 세션을 삭제하고 탭을 없이 시작합니다. 트레이 종료는 저장 확인 없이 세션을 버립니다. 세션 보관 실패 시 편집 창이 유지됩니다.
 

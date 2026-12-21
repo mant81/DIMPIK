@@ -443,6 +443,7 @@ internal static class Program
     {
         Application.EnableVisualStyles();
         Application.SetCompatibleTextRenderingDefault(false);
+        if (args.Contains("--startup-options-test")) { TestStartupOptions(); return; }
         if (args.Contains("--window-layout-test")) { TestWindowLayout(); return; }
         if (args.Contains("--language-test")) { TestLiveLanguage(); return; }
         if (args.Contains("--welcome-layout-test"))
@@ -1065,13 +1066,38 @@ internal static class Program
     private static void TestStartupOptions()
     {
         List<bool> changes = []; bool fail = true; AppSettings? applied = null;
-        using var options = new OptionsForm(new AppSettings { ShowRulers = true }, updated => { applied = updated; return fail ? "Test save failure" : null; }, _ => new(true, "Available"), false, changes.Add);
+        var state = LoginStartupState.Disabled;
+        Task<LoginStartupState> Configure(bool? request)
+        {
+            if (request.HasValue)
+            {
+                changes.Add(request.Value);
+                state = request.Value ? LoginStartupState.Enabled : LoginStartupState.Disabled;
+            }
+            return Task.FromResult(state);
+        }
+        using var options = new OptionsForm(new AppSettings { ShowRulers = true }, updated => { applied = updated; return fail ? "Test save failure" : null; }, _ => new(true, "Available"), Configure);
         options.Show(); Application.DoEvents();
         var controls = Descendants(options).ToArray();
         controls.OfType<TabControl>().Single().SelectedIndex = 3;
         Application.DoEvents();
+        Directory.CreateDirectory(Path.Combine(Environment.CurrentDirectory, "docs", "screenshots"));
         Save(options, Path.Combine(Environment.CurrentDirectory, "docs", "screenshots", "dimpik-settings-general.png"));
-        controls.OfType<CheckBox>().Single(c => c.AccessibleName == "자동 실행").Checked = true;
+        var startup = controls.OfType<CheckBox>().Single(c => c.AccessibleName == "자동 실행");
+        Check(!startup.Checked && startup.Enabled && changes.Count == 0, "Opening settings only queries startup state");
+        foreach (var next in new[] { LoginStartupState.Enabled, LoginStartupState.DisabledByUser,
+            LoginStartupState.EnabledByPolicy, LoginStartupState.DisabledByPolicy, LoginStartupState.MissingTask,
+            LoginStartupState.NoLauncher, LoginStartupState.Unavailable, LoginStartupState.Disabled })
+        {
+            state = next;
+            typeof(Form).GetMethod("OnActivated", Private)!.Invoke(options, [EventArgs.Empty]);
+            Check(startup.Checked == (state is LoginStartupState.Enabled or LoginStartupState.EnabledByPolicy),
+                $"Startup checkbox reflects {state}");
+            Check(startup.Enabled == (state is LoginStartupState.Enabled or LoginStartupState.Disabled),
+                $"Startup checkbox respects Windows controls for {state}");
+            Check(changes.Count == 0, "Window activation never changes login startup");
+        }
+        startup.Checked = true;
         Check(changes.SequenceEqual([true]), "Startup registration applies immediately when toggled");
         var save = controls.OfType<ChromeButton>().Single(c => c.AccessibleName == "변경 저장");
         save.PerformClick(); Check(changes.SequenceEqual([true]) && options.Visible, "Failed settings save does not undo startup registration");

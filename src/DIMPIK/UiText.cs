@@ -300,6 +300,8 @@ internal static class UiText
     public static string OriginalsAreSavedImmediatelyPressCtrl => strings[nameof(OriginalsAreSavedImmediatelyPressCtrl)];
     public static string General => strings[nameof(General)];
     public static string StartDIMPIKWhenISignIn => strings[nameof(StartDIMPIKWhenISignIn)];
+    public static string StartupTaskMissing => strings[nameof(StartupTaskMissing)];
+    public static string StartupManaged => strings[nameof(StartupManaged)];
     public static string Startup => strings[nameof(Startup)];
     public static string AppliesImmediatelyDIMPIKStartsInThe => strings[nameof(AppliesImmediatelyDIMPIKStartsInThe)];
     public static string InstallDIMPIKToEnableStartupAt => strings[nameof(InstallDIMPIKToEnableStartupAt)];

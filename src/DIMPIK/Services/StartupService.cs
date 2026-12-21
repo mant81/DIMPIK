@@ -1,6 +1,14 @@
 using Microsoft.Win32;
+using System.Runtime.InteropServices;
+using Windows.ApplicationModel;
 
 namespace DIMPIK.Services;
+
+public enum LoginStartupState
+{
+    Disabled, Enabled, DisabledByUser, DisabledByPolicy, EnabledByPolicy,
+    NoLauncher, MissingTask, Unavailable
+}
 
 public static class StartupService
 {
@@ -24,17 +32,53 @@ public static class StartupService
         }
     }
 
-    public static bool Enabled
+    [DllImport("kernel32.dll", ExactSpelling = true)]
+    private static extern int GetCurrentPackageFullName(ref uint length, IntPtr name);
+
+    // A null request only reads the current state. Never write a package-version
+    // path into Run or use a virtualized registry value as proof of MSIX startup.
+    public static async Task<LoginStartupState> ConfigureAsync(bool? requested)
     {
-        get
-        {
-            using var key = Registry.CurrentUser.OpenSubKey(RunKey);
-            return string.Equals(key?.GetValue("DIMPIK") as string, Command, StringComparison.OrdinalIgnoreCase)
-                && !DisabledByWindows();
-        }
+        if (!Available) return LoginStartupState.NoLauncher;
+        const int noPackage = 15700, insufficientBuffer = 122;
+        uint length = 0;
+        int result = GetCurrentPackageFullName(ref length, IntPtr.Zero);
+        if (result == insufficientBuffer) return await ConfigurePackageAsync(requested);
+        if (result != noPackage) return LoginStartupState.Unavailable;
+
+        if (requested.HasValue) SetRunKey(requested.Value);
+        using var key = Registry.CurrentUser.OpenSubKey(RunKey);
+        return string.Equals(key?.GetValue("DIMPIK") as string, Command, StringComparison.OrdinalIgnoreCase)
+            && !DisabledByWindows() ? LoginStartupState.Enabled : LoginStartupState.Disabled;
     }
 
-    public static void SetEnabled(bool enabled)
+    private static async Task<LoginStartupState> ConfigurePackageAsync(bool? requested)
+    {
+        // The Store build validates a single tray task and retains its TaskId on updates.
+        var tasks = await StartupTask.GetForCurrentPackageAsync();
+        if (tasks.Count != 1) return LoginStartupState.MissingTask;
+        var task = tasks[0];
+        var state = task.State;
+        if (requested == true && state == StartupTaskState.Disabled)
+            state = await task.RequestEnableAsync();
+        else if (requested == false && state == StartupTaskState.Enabled)
+        {
+            task.Disable();
+            state = task.State;
+        }
+
+        return state switch
+        {
+            StartupTaskState.Enabled => LoginStartupState.Enabled,
+            StartupTaskState.Disabled => LoginStartupState.Disabled,
+            StartupTaskState.DisabledByUser => LoginStartupState.DisabledByUser,
+            StartupTaskState.DisabledByPolicy => LoginStartupState.DisabledByPolicy,
+            StartupTaskState.EnabledByPolicy => LoginStartupState.EnabledByPolicy,
+            _ => LoginStartupState.Unavailable
+        };
+    }
+
+    private static void SetRunKey(bool enabled)
     {
         using var key = Registry.CurrentUser.CreateSubKey(RunKey);
         if (enabled)

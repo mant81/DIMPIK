@@ -1402,7 +1402,7 @@ public sealed class MainForm : Form
     }
     private void Configure()
     {
-        using var dialog = new OptionsForm(settings, ApplyOptions, hotkeys.CheckAvailability, StartupService.Available ? StartupService.Enabled : null, StartupService.SetEnabled);
+        using var dialog = new OptionsForm(settings, ApplyOptions, hotkeys.CheckAvailability, StartupService.ConfigureAsync);
         dialog.PreviewLanguage += changeLanguage;
         try { dialog.ShowDialog(this); }
         finally { changeLanguage(settings.Language); }
